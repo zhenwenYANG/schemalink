@@ -1,7 +1,7 @@
-delete from DATA_SOURCE where ALIAS ='DEMO@db.sqlgpt.cn';
+delete from `data_source` where `alias` ='DEMO@db.sqlgpt.cn';
 
-delete from DASHBOARD where id =ID;
+delete from `dashboard` where `id` in (1);
 
-delete from CHART where id<=3;
+delete from `chart` where `id`<=3;
 
-delete  from DASHBOARD_CHART_RELATION where CHART_ID<=3;
+delete from `dashboard_chart_relation` where `chart_id`<=3;

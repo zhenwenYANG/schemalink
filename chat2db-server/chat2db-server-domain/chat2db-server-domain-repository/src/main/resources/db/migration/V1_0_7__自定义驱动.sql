@@ -8,6 +8,4 @@ CREATE TABLE IF NOT EXISTS `jdbc_driver` (
     PRIMARY KEY (`id`)
     ) ENGINE=InnoDB  DEFAULT CHARSET=utf8mb4 COMMENT='自定义驱动表'
 ;
-create INDEX idx_db_type on jdbc_driver(db_type) ;
 ALTER TABLE `data_source` ADD COLUMN `driver_config` varchar(1024) NULL COMMENT 'driver_config配置';
-

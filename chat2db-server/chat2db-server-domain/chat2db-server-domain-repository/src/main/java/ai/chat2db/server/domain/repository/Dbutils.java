@@ -32,8 +32,11 @@ import java.io.InputStream;
 import java.net.JarURLConnection;
 import java.net.URL;
 import java.util.Enumeration;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
+import org.yaml.snakeyaml.Yaml;
 
 @Slf4j
 public class Dbutils {
@@ -111,6 +114,8 @@ public class Dbutils {
             Flyway flyway = Flyway.configure()
                     .dataSource(dataSource)
                     .locations("classpath:db/migration")
+                    .baselineOnMigrate(true)
+                    .baselineVersion("0")
                     .load();
             flyway.migrate();
 
@@ -139,15 +144,53 @@ public class Dbutils {
      */
     private static DataSource initDataSource() {
         HikariDataSource dataSource = new HikariDataSource();
-        String environment = StringUtils.defaultString(System.getProperty("spring.profiles.active"), "dev");
-        if ("dev".equalsIgnoreCase(environment)) {
-            dataSource.setJdbcUrl("jdbc:h2:file:~/.chat2db/db/chat2db_dev;MODE=MYSQL");
-        }else if ("test".equalsIgnoreCase(environment)) {
-            dataSource.setJdbcUrl("jdbc:h2:file:~/.chat2db/db/chat2db_test;MODE=MYSQL");
-        }else {
-            dataSource.setJdbcUrl("jdbc:h2:~/.chat2db/db/chat2db;MODE=MYSQL;FILE_LOCK=NO");
+        // Use MySQL as internal metadata storage
+        // Prefer DB_URL (or spring.datasource.url), fallback to host/port/dbName pieces from system env/props,
+        // and finally parse application-{profile}.yml if available
+        Map<String, String> yamlDs = loadDatasourceFromYaml();
+        String dbUrl = firstNonBlank(
+                System.getProperty("DB_URL"),
+                System.getenv("DB_URL"),
+                System.getProperty("spring.datasource.url"),
+                System.getenv("SPRING_DATASOURCE_URL"),
+                yamlDs.get("url")
+        );
+        String host = firstNonBlank(System.getProperty("DB_HOST"), System.getenv("DB_HOST"), "localhost");
+        String port = firstNonBlank(System.getProperty("DB_PORT"), System.getenv("DB_PORT"), "13306");
+        String dbName = firstNonBlank(System.getProperty("DB_NAME"), System.getenv("DB_NAME"), "xiaozhi");
+        String user = firstNonBlank(
+                System.getProperty("DB_USER"),
+                System.getenv("DB_USER"),
+                System.getProperty("spring.datasource.username"),
+                System.getenv("SPRING_DATASOURCE_USERNAME"),
+                yamlDs.get("username"),
+                "root"
+        );
+        String password = firstNonBlank(
+                System.getProperty("DB_PASSWORD"),
+                System.getenv("DB_PASSWORD"),
+                System.getProperty("spring.datasource.password"),
+                System.getenv("SPRING_DATASOURCE_PASSWORD"),
+                yamlDs.get("password"),
+                ""
+        );
+        if (password == null) { // ensure driver always receives a value
+            password = "";
         }
-        dataSource.setDriverClassName("org.h2.Driver");
+
+        String jdbcUrl = StringUtils.isNotBlank(dbUrl) ? dbUrl :
+            "jdbc:mysql://" + host + ":" + port + "/" + dbName +
+                "?useSSL=false&serverTimezone=Asia/Shanghai&characterEncoding=utf8&allowPublicKeyRetrieval=true";
+        dataSource.setJdbcUrl(jdbcUrl);
+        log.info("Internal metadata JDBC URL: {}", jdbcUrl);
+        dataSource.setUsername(user);
+        dataSource.setPassword(password);
+        dataSource.setDriverClassName(firstNonBlank(
+            System.getProperty("spring.datasource.driver-class-name"),
+            System.getenv("SPRING_DATASOURCE_DRIVER_CLASS_NAME"),
+            yamlDs.get("driver-class-name"),
+            "com.mysql.cj.jdbc.Driver")
+        );
         dataSource.setIdleTimeout(60000);
         dataSource.setAutoCommit(true);
         dataSource.setMaximumPoolSize(500);
@@ -156,6 +199,65 @@ public class Dbutils {
         dataSource.setConnectionTestQuery("SELECT 1");
         return dataSource;
 
+    }
+
+    private static String firstNonBlank(String... values) {
+        if (values == null) {
+            return null;
+        }
+        for (String v : values) {
+            if (StringUtils.isNotBlank(v)) {
+                return v;
+            }
+        }
+        return null;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, String> loadDatasourceFromYaml() {
+        Map<String, String> result = new LinkedHashMap<>();
+        try {
+            String active = firstNonBlank(System.getProperty("spring.profiles.active"), System.getenv("SPRING_PROFILES_ACTIVE"), "release");
+            String[] candidates = new String[] {
+                "application-" + active + ".yml",
+                "application.yml"
+            };
+            ClassLoader cl = Thread.currentThread().getContextClassLoader();
+            for (String name : candidates) {
+                try (InputStream in = cl.getResourceAsStream(name)) {
+                    if (in == null) {
+                        continue;
+                    }
+                    Yaml yaml = new Yaml();
+                    Object node = yaml.load(in);
+                    if (!(node instanceof Map)) {
+                        continue;
+                    }
+                    Map<String, Object> root = (Map<String, Object>) node;
+                    Object spring = root.get("spring");
+                    if (spring instanceof Map) {
+                        Object ds = ((Map<String, Object>) spring).get("datasource");
+                        if (ds instanceof Map) {
+                            Map<String, Object> dsm = (Map<String, Object>) ds;
+                            putIfPresent(result, "url", dsm.get("url"));
+                            putIfPresent(result, "username", dsm.get("username"));
+                            putIfPresent(result, "password", dsm.get("password"));
+                            putIfPresent(result, "driver-class-name", dsm.get("driver-class-name"));
+                            return result;
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignore) {
+        }
+        return result;
+    }
+
+    private static void putIfPresent(Map<String, String> map, String key, Object val) {
+        if (val != null) {
+            String s = String.valueOf(val);
+            map.put(key, s);
+        }
     }
 
     /**
@@ -168,7 +270,7 @@ public class Dbutils {
         MybatisPlusInterceptor interceptor = new MybatisPlusInterceptor();
         //Build a pagination plugin
         PaginationInnerInterceptor paginationInnerInterceptor = new PaginationInnerInterceptor();
-        paginationInnerInterceptor.setDbType(DbType.H2);
+        paginationInnerInterceptor.setDbType(DbType.MYSQL);
         paginationInnerInterceptor.setOverflow(true);
         paginationInnerInterceptor.setMaxLimit(2000L);
         interceptor.addInnerInterceptor(paginationInnerInterceptor);

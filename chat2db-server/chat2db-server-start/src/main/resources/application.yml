@@ -1,7 +1,7 @@
 spring:
   # Default development environment
   profiles:
-    active: dev
+    active: release
   main:
     allow-bean-definition-overriding: true
     lazy-initialization: true

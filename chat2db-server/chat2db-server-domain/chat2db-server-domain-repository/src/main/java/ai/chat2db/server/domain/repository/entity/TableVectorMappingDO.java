@@ -1,6 +1,7 @@
 package ai.chat2db.server.domain.repository.entity;
 
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import java.io.Serializable;
@@ -17,7 +18,7 @@ import lombok.Setter;
  */
 @Getter
 @Setter
-@TableName("TABLE_VECTOR_MAPPING")
+@TableName("table_vector_mapping")
 public class TableVectorMappingDO implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -25,7 +26,7 @@ public class TableVectorMappingDO implements Serializable {
     /**
      * primary key
      */
-    @TableId(value = "ID", type = IdType.AUTO)
+    @TableId(value = "id", type = IdType.AUTO)
     private Long id;
 
     /**
@@ -46,10 +47,12 @@ public class TableVectorMappingDO implements Serializable {
     /**
      * schema name
      */
+    @TableField("`schema`")
     private String schema;
 
     /**
      * Vector saved state
      */
+    @TableField("`status`")
     private String status;
 }

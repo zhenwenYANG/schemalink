@@ -1,8 +1,13 @@
 #spring:
 #  datasource:
 #    # Configure the relative path of the built-in database
-#    url: jdbc:h2:~/.chat2db/db/chat2db_dev;FILE_LOCK=NO;MODE=MYSQL
-#    driver-class-name: org.h2.Driver
+## Example override if you prefer configuring via Spring instead of system properties
+## spring:
+##   datasource:
+##     url: jdbc:mysql://localhost:3306/chat2db_dev?useSSL=false&serverTimezone=UTC&characterEncoding=utf8&allowPublicKeyRetrieval=true
+##     username: root
+##     password: 
+##     driver-class-name: com.mysql.cj.jdbc.Driver
 # The port number
 server:
   port: 10821

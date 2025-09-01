@@ -86,6 +86,12 @@ public class ConfigUtils {
     public static ConfigJson getConfig() {
         if (config == null) {
             config = JSON.parseObject(StringUtils.trim(FileUtil.readUtf8String(configFile)), ConfigJson.class);
+            // Ensure systemUuid is initialized
+            if (config != null && StringUtils.isBlank(config.getSystemUuid())) {
+                String uuid = UUID.fastUUID().toString(true);
+                config.setSystemUuid(uuid);
+                setConfig(config);
+            }
         }
         return config;
     }

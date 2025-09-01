@@ -319,19 +319,82 @@ public class TableServiceImpl implements TableService {
         TableCacheVersionDO versionDO = getVersionMapper().selectOne(queryWrapper);
         long total = 0;
         long version = 0L;
+        
+        log.info("pageQuery: key={}, versionDO={}, refresh={}", key, versionDO, param.isRefresh());
+        
+        // 强制清理缓存进行调试
         if (param.isRefresh() || versionDO == null) {
-            total = addCache(param, versionDO);
+            // 清理旧缓存
+            log.info("清理旧缓存数据...");
+            LambdaQueryWrapper<TableCacheDO> clearQuery = new LambdaQueryWrapper<>();
+            clearQuery.eq(TableCacheDO::getDataSourceId, param.getDataSourceId())
+                     .eq(TableCacheDO::getDatabaseName, param.getDatabaseName());
+            if (StringUtils.isNotBlank(param.getSchemaName())) {
+                clearQuery.eq(TableCacheDO::getSchemaName, param.getSchemaName());
+            }
+            getTableCacheMapper().delete(clearQuery);
+            
+            // 清理版本信息
+            getVersionMapper().delete(queryWrapper);
+            
+            total = addCache(param, null);
         } else {
             if ("2".equals(versionDO.getStatus())) {
                 version = versionDO.getVersion() - 1;
             } else {
                 version = versionDO.getVersion();
             }
-            total = versionDO.getTableCount();
+            
+            // 如果版本号异常（小于0），强制刷新缓存
+            if (version < 0) {
+                log.warn("发现异常版本号 {}, 状态: {}, 强制刷新缓存", version, versionDO.getStatus());
+                // 清理旧缓存
+                LambdaQueryWrapper<TableCacheDO> clearQuery = new LambdaQueryWrapper<>();
+                clearQuery.eq(TableCacheDO::getDataSourceId, param.getDataSourceId())
+                         .eq(TableCacheDO::getDatabaseName, param.getDatabaseName());
+                if (StringUtils.isNotBlank(param.getSchemaName())) {
+                    clearQuery.eq(TableCacheDO::getSchemaName, param.getSchemaName());
+                }
+                getTableCacheMapper().delete(clearQuery);
+                
+                // 清理版本信息
+                getVersionMapper().delete(queryWrapper);
+                
+                total = addCache(param, null);
+                // 重新获取版本
+                versionDO = getVersionMapper().selectOne(queryWrapper);
+                if (versionDO != null) {
+                    version = versionDO.getVersion();
+                } else {
+                    version = 0;
+                }
+            } else {
+                total = versionDO.getTableCount();
+            }
         }
         Page<TableCacheDO> page = new Page<>(param.getPageNo(), param.getPageSize());
         // page.setSearchCount(param.getEnableReturnCount());
-        IPage<TableCacheDO> iPage = getTableCacheMapper().pageQuery(page, param.getDataSourceId(), param.getDatabaseName(), param.getSchemaName(), param.getSearchKey());
+        log.info("pageQuery: dataSourceId={}, databaseName={}, schemaName={}, version={}, refresh={}", 
+                param.getDataSourceId(), param.getDatabaseName(), param.getSchemaName(), version, param.isRefresh());
+        IPage<TableCacheDO> iPage = getTableCacheMapper().pageQuery(page, param.getDataSourceId(), param.getDatabaseName(), param.getSchemaName(), param.getSearchKey(), version);
+        log.info("pageQuery: found {} cached records, total={}", iPage.getRecords().size(), total);
+        
+        // 调试：显示查询到的缓存记录
+        if (CollectionUtils.isNotEmpty(iPage.getRecords())) {
+            for (int i = 0; i < Math.min(3, iPage.getRecords().size()); i++) {
+                TableCacheDO cache = iPage.getRecords().get(i);
+                log.info("pageQuery: cached record[{}] = {} (version: {}, key: {})", 
+                    i, cache.getTableName(), cache.getVersion(), cache.getKey());
+            }
+        } else {
+            log.warn("pageQuery: No cached records found! Checking if there are any cache records at all...");
+            // 检查是否有任何缓存记录
+            LambdaQueryWrapper<TableCacheDO> debugQuery = new LambdaQueryWrapper<>();
+            debugQuery.eq(TableCacheDO::getDataSourceId, param.getDataSourceId());
+            long cacheCount = getTableCacheMapper().selectCount(debugQuery);
+            log.info("pageQuery: total cache records for dataSourceId {}: {}", param.getDataSourceId(), cacheCount);
+        }
+        
         List<Table> tables = new ArrayList<>();
         if (CollectionUtils.isNotEmpty(iPage.getRecords())) {
             for (TableCacheDO tableCacheDO : iPage.getRecords()) {
@@ -420,31 +483,68 @@ public class TableServiceImpl implements TableService {
 
     private long addDBCache(Long dataSourceId, String databaseName, String schemaName, long version) {
         String key = getTableKey(dataSourceId, databaseName, schemaName);
+        log.info("addDBCache: generated key={}, version={}", key, version);
 
         Connection connection = Chat2DBContext.getConnection();
+        MetaData metaData = Chat2DBContext.getMetaData();
         long n = 0;
-        try (ResultSet resultSet = connection.getMetaData().getTables(databaseName, schemaName, null,
-                new String[]{"TABLE", "SYSTEM TABLE"})) {
+        try {
+            // 使用MetaData接口的tables方法，而不是直接的JDBC调用
+            log.info("addDBCache: dataSourceId={}, databaseName={}, schemaName={}", dataSourceId, databaseName, schemaName);
+            log.info("addDBCache: connection={}, metaData={}", connection != null ? "connected" : "null", metaData.getClass().getSimpleName());
+            
+            // 测试连接状态
+            if (connection != null) {
+                log.info("addDBCache: connection catalog={}, schema={}", connection.getCatalog(), connection.getSchema());
+            }
+            
+            // 直接测试SQL查询
+            try {
+                java.sql.Statement stmt = connection.createStatement();
+                java.sql.ResultSet rs = stmt.executeQuery("SELECT COUNT(*) as table_count FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = '" + databaseName + "'");
+                if (rs.next()) {
+                    int directCount = rs.getInt("table_count");
+                    log.info("addDBCache: direct SQL query found {} tables in database {}", directCount, databaseName);
+                }
+                rs.close();
+                stmt.close();
+            } catch (Exception e) {
+                log.error("addDBCache: direct SQL test failed", e);
+            }
+            
+            List<Table> tables = metaData.tables(connection, databaseName, schemaName, null);
+            log.info("addDBCache: found {} tables", tables.size());
+            
+            // 输出前几个表名进行调试
+            if (!tables.isEmpty()) {
+                for (int i = 0; i < Math.min(5, tables.size()); i++) {
+                    Table table = tables.get(i);
+                    log.info("addDBCache: table[{}] = {} (comment: {})", i, table.getName(), table.getComment());
+                }
+            }
             List<TableCacheDO> cacheDOS = new ArrayList<>();
-            while (resultSet.next()) {
+            for (Table table : tables) {
                 TableCacheDO tableCacheDO = new TableCacheDO();
                 tableCacheDO.setDatabaseName(databaseName);
                 tableCacheDO.setSchemaName(schemaName);
-                tableCacheDO.setTableName(resultSet.getString("TABLE_NAME"));
-                tableCacheDO.setExtendInfo(resultSet.getString("REMARKS"));
+                tableCacheDO.setTableName(table.getName());
+                tableCacheDO.setExtendInfo(table.getComment());
                 tableCacheDO.setDataSourceId(dataSourceId);
                 tableCacheDO.setVersion(version);
                 tableCacheDO.setKey(key);
                 cacheDOS.add(tableCacheDO);
                 if (cacheDOS.size() >= 500) {
+                    log.info("addDBCache: batch inserting {} records", cacheDOS.size());
                     getTableCacheMapper().batchInsert(cacheDOS);
                     cacheDOS = new ArrayList<>();
                 }
                 n++;
             }
             if (!CollectionUtils.isEmpty(cacheDOS)) {
+                log.info("addDBCache: final batch inserting {} records", cacheDOS.size());
                 getTableCacheMapper().batchInsert(cacheDOS);
             }
+            log.info("addDBCache: successfully cached {} tables", n);
             LambdaQueryWrapper<TableCacheDO> q = new LambdaQueryWrapper();
             q.eq(TableCacheDO::getDataSourceId, dataSourceId);
             q.lt(TableCacheDO::getVersion, version);
@@ -455,7 +555,7 @@ public class TableServiceImpl implements TableService {
                 q.eq(TableCacheDO::getSchemaName, schemaName);
             }
             getTableCacheMapper().delete(q);
-        } catch (SQLException e) {
+        } catch (Exception e) {
             throw new RuntimeException(e);
         }
         return n;

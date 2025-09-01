@@ -13,7 +13,7 @@
     <artifactId>chat2db-server-parent</artifactId>
     <packaging>pom</packaging>
     <version>${revision}</version>
-    <name>chat2db-server-parent</name>
+    <name>schema_link</name>
 
     <properties>
         <!-- The version of the current project uses flatten and only needs to modify this one place -->

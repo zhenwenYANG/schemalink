@@ -3,33 +3,33 @@
 <mapper namespace="ai.chat2db.server.domain.repository.mapper.TaskMapper">
 
     <select id="pageQuery" resultType="ai.chat2db.server.domain.repository.entity.TaskDO">
-        select ID,GMT_CREATE,GMT_MODIFIED,
-               DATA_SOURCE_ID,DATABASE_NAME,SCHEMA_NAME,TABLE_NAME,DELETED,USER_ID,TASK_TYPE,TASK_STATUS,
-        from TASK
+        select id,gmt_create,gmt_modified,
+               data_source_id,database_name,schema_name,table_name,deleted,user_id,task_type,task_status
+        from task
         <where>
             <if test="dataSourceId != null ">
-                and DATA_SOURCE_ID = #{dataSourceId}
+                and data_source_id = #{dataSourceId}
             </if>
             <if test="databaseName != null and databaseName != '' ">
-                and DATABASE_NAME = #{databaseName}
+                and database_name = #{databaseName}
             </if>
             <if test="tableName != null and tableName != '' ">
-                and TABLE_NAME = #{tableName}
+                and table_name = #{tableName}
             </if>
             <if test="schemaName != null and schemaName != '' ">
-                and SCHEMA_NAME = #{schemaName}
+                and schema_name = #{schemaName}
             </if>
             <if test="userId != null ">
-                and USER_ID = #{userId}
+                and user_id = #{userId}
             </if>
             <if test="taskType != null and taskType != '' ">
-                and TASK_TYPE = #{taskType}
+                and task_type = #{taskType}
             </if>
             <if test="taskStatus != null and taskStatus != '' ">
-                and TASK_STATUS = #{taskStatus}
+                and task_status = #{taskStatus}
             </if>
             <if test="deleted != null ">
-                and DELETED = #{deleted}
+                and deleted = #{deleted}
             </if>
         </where>
     </select>

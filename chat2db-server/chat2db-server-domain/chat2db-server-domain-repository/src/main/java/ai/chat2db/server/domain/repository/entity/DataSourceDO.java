@@ -1,6 +1,7 @@
 package ai.chat2db.server.domain.repository.entity;
 
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import java.io.Serializable;
@@ -18,7 +19,7 @@ import lombok.Setter;
  */
 @Getter
 @Setter
-@TableName("DATA_SOURCE")
+@TableName("`data_source`")
 public class DataSourceDO implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -26,7 +27,7 @@ public class DataSourceDO implements Serializable {
     /**
      * primary key
      */
-    @TableId(value = "ID", type = IdType.AUTO)
+    @TableId(value = "id", type = IdType.AUTO)
     private Long id;
 
     /**
@@ -62,6 +63,7 @@ public class DataSourceDO implements Serializable {
     /**
      * Database type
      */
+    @TableField("`type`")
     private String type;
 
     /**
@@ -77,11 +79,13 @@ public class DataSourceDO implements Serializable {
     /**
      * host address
      */
+    @TableField("`host`")
     private String host;
 
     /**
      * port
      */
+    @TableField("`port`")
     private String port;
 
     /**
@@ -92,6 +96,7 @@ public class DataSourceDO implements Serializable {
     /**
      * ssl configuration information json
      */
+    @TableField("`ssl`")
     private String ssl;
 
     /**
@@ -102,6 +107,7 @@ public class DataSourceDO implements Serializable {
     /**
      * driver information
      */
+    @TableField("`driver`")
     private String driver;
 
     /**

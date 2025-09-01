@@ -1,6 +1,7 @@
 package ai.chat2db.server.domain.repository.entity;
 
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import java.io.Serializable;
@@ -18,7 +19,7 @@ import lombok.Setter;
  */
 @Getter
 @Setter
-@TableName("TEAM")
+@TableName("team")
 public class TeamDO implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -26,7 +27,7 @@ public class TeamDO implements Serializable {
     /**
      * primary key
      */
-    @TableId(value = "ID", type = IdType.AUTO)
+    @TableId(value = "id", type = IdType.AUTO)
     private Long id;
 
     /**
@@ -57,11 +58,13 @@ public class TeamDO implements Serializable {
     /**
      * Team Name
      */
+    @TableField("`name`")
     private String name;
 
     /**
      * Team Status
      */
+    @TableField("`status`")
     private String status;
 
     /**
