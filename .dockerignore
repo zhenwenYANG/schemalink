@@ -1,0 +1,68 @@
+# Git相关
+.git
+.gitignore
+.gitattributes
+README.md
+LICENSE
+
+# 文档目录
+document/
+*.md
+
+# Node.js相关
+chat2db-client/node_modules/
+chat2db-client/dist/
+chat2db-client/release/
+chat2db-client/static/
+chat2db-client/versions/
+
+# Maven相关 - 排除target目录但保留需要的JAR文件
+chat2db-server/target/
+chat2db-server/*/target/
+chat2db-server/*/*/target/
+# 但是允许start的JAR文件
+!chat2db-server/chat2db-server-start/target/
+!chat2db-server/chat2db-server-start/target/chat2db-server-start.jar
+.m2/
+
+# IDE相关
+.idea/
+.vscode/
+*.iml
+*.iws
+*.ipr
+.classpath
+.project
+.settings/
+
+# 系统文件
+.DS_Store
+Thumbs.db
+
+# 临时文件
+*.tmp
+*.swp
+*.swo
+*~
+
+# 日志文件
+*.log
+logs/
+
+# 数据库文件
+*.sqlite
+*.db
+
+# 构建产物（除了需要的）
+chat2db-server/chat2db-server-start/src/main/resources/static/front/
+chat2db-server/chat2db-server-start/src/main/resources/thymeleaf/
+
+# Docker相关
+docker/data/
+docker/logs/
+docker/test/redis/data/
+
+# 其他
+*.zip
+*.tar.gz
+script/ 

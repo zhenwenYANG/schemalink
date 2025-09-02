@@ -1,9 +1,50 @@
-version: '3'
 services:
-  chat2db:
-    image: chat2db/chat2db:latest
-    container_name: chat2db-latest
+  llm_schemalink:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: llm_schemalink:v1.0
+    container_name: llm_schemalink
+    environment:
+      - SPRING_PROFILES_ACTIVE=release
+      - JAVA_OPTS=-Xmx2048m -Xms1024m -Djava.net.preferIPv4Stack=true
+      - TZ=Asia/Shanghai
+      # Override database connection with full URL to bypass DNS issues
+      - DB_URL=jdbc:mysql://36.134.37.53:13306/xiaozhi?useSSL=false&serverTimezone=Asia/Shanghai&characterEncoding=utf8&allowPublicKeyRetrieval=true&connectTimeout=60000&socketTimeout=60000&autoReconnect=true
+      - DB_USER=xiaozhi
+      - DB_PASSWORD=123456
+      - SPRING_DATASOURCE_DRIVER_CLASS_NAME=com.mysql.cj.jdbc.Driver
+      # Database connection optimization
+      - SPRING_DATASOURCE_HIKARI_CONNECTION_TIMEOUT=60000
+      - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5
+      - SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE=1
+      - SPRING_DATASOURCE_HIKARI_IDLE_TIMEOUT=300000
     volumes:
-      - ~/.chat2db-docker:/root/.chat2db
+      # Data directory for application files
+      - schemalink-data:/root/.chat2db
+      # Log directory
+      - ./logs:/app/logs
     ports:
-      - "10824:10824"
+      - "10821:10821"
+    restart: unless-stopped
+    networks:
+      - schemalink-network
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+      - "mysql-server:36.134.37.53"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:10821/api/system"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+networks:
+  schemalink-network:
+    driver: bridge
+    driver_opts:
+      com.docker.network.enable_ipv6: "false"
+
+volumes:
+  schemalink-data:
+    driver: local
