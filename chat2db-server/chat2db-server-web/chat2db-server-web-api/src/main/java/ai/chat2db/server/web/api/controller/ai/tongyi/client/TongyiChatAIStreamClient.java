@@ -1,7 +1,7 @@
 package ai.chat2db.server.web.api.controller.ai.tongyi.client;
 
 import ai.chat2db.server.tools.common.exception.ParamBusinessException;
-import ai.chat2db.server.web.api.controller.ai.fastchat.interceptor.FastChatHeaderAuthorizationInterceptor;
+import ai.chat2db.server.web.api.controller.ai.tongyi.interceptor.TongyiHeaderAuthorizationInterceptor;
 import ai.chat2db.server.web.api.controller.ai.fastchat.model.FastChatMessage;
 import ai.chat2db.server.web.api.controller.ai.tongyi.model.TongyiChatCompletionsOptions;
 import ai.chat2db.server.web.api.controller.ai.tongyi.model.TongyiChatMessage;
@@ -87,7 +87,7 @@ public class TongyiChatAIStreamClient {
     private OkHttpClient okHttpClient() {
         OkHttpClient okHttpClient = new OkHttpClient
             .Builder()
-            .addInterceptor(new FastChatHeaderAuthorizationInterceptor(this.apiKey))
+            .addInterceptor(new TongyiHeaderAuthorizationInterceptor(this.apiKey))
             .connectTimeout(10, TimeUnit.SECONDS)
             .writeTimeout(50, TimeUnit.SECONDS)
             .readTimeout(50, TimeUnit.SECONDS)
@@ -181,23 +181,30 @@ public class TongyiChatAIStreamClient {
         log.info("Tongyi Chat AI, prompt:{}", chatMessages.get(chatMessages.size() - 1).getContent());
         try {
 
-            TongyiChatCompletionsOptions chatCompletionsOptions = new TongyiChatCompletionsOptions();
-            chatCompletionsOptions.setStream(true);
-            chatCompletionsOptions.setModel(this.model);
+            // Create standard OpenAI-compatible request format for Tongyi API
+            Map<String, Object> requestBody = new HashMap<>();
+            requestBody.put("model", this.model);
+            requestBody.put("messages", chatMessages);
+            requestBody.put("stream", true);
+            
             Map<String, Object> parameters = new HashMap<>();
-            parameters.put("result_format", "text");
-            chatCompletionsOptions.setParameters(parameters);
-            TongyiChatMessage tongyiChatMessage = new TongyiChatMessage();
-            tongyiChatMessage.setMessages(chatMessages);
-            chatCompletionsOptions.setInput(tongyiChatMessage);
+            parameters.put("result_format", "message");
+            parameters.put("incremental_output", true);
+            requestBody.put("parameters", parameters);
 
             EventSource.Factory factory = EventSources.createFactory(this.okHttpClient);
             ObjectMapper mapper = new ObjectMapper();
             mapper.configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
-            String requestBody = mapper.writeValueAsString(chatCompletionsOptions);
+            String requestBodyJson = mapper.writeValueAsString(requestBody);
+            
+            // Debug log for request body
+            log.info("Tongyi AI request URL: {}", apiHost);
+            log.info("Tongyi AI request body: {}", requestBodyJson);
+            log.info("Tongyi AI API Key: {}", apiKey != null ? apiKey.substring(0, Math.min(10, apiKey.length())) + "..." : "null");
+            
             Request request = new Request.Builder()
                 .url(apiHost)
-                .post(RequestBody.create(MediaType.parse(ContentType.JSON.getValue()), requestBody))
+                .post(RequestBody.create(MediaType.parse(ContentType.JSON.getValue()), requestBodyJson))
                 .build();
             //Create event
             EventSource eventSource = factory.newEventSource(request, eventSourceListener);

@@ -1,9 +1,5 @@
 package ai.chat2db.server.web.api.controller.ai.tongyi.listener;
 
-import ai.chat2db.server.web.api.controller.ai.fastchat.model.FastChatChoice;
-import ai.chat2db.server.web.api.controller.ai.fastchat.model.FastChatCompletions;
-import ai.chat2db.server.web.api.controller.ai.fastchat.model.FastChatCompletionsUsage;
-import ai.chat2db.server.web.api.controller.ai.fastchat.model.FastChatMessage;
 import ai.chat2db.server.web.api.controller.ai.tongyi.model.TongyiChatCompletions;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -55,31 +51,92 @@ public class TongyiChatAIEventSourceListener extends EventSourceListener {
         if (data.equals("[DONE]")) {
             log.info("Tongyi Chat AI closed");
             sseEmitter.send(SseEmitter.event()
-                .id("[DONE]")
-                .data("[DONE]")
-                .reconnectTime(3000));
+                    .id("[DONE]")
+                    .data("[DONE]")
+                    .reconnectTime(3000));
             sseEmitter.complete();
             return;
         }
 
-        TongyiChatCompletions chatCompletions = mapper.readValue(data, TongyiChatCompletions.class);
-        String text = chatCompletions.getOutput().getText();
-        log.info("id: {}, text: {}", chatCompletions.getId(), text);
+        // Handle OpenAI-compatible response format from Tongyi
+        try {
+            // Try to parse as OpenAI-compatible format first
+            com.fasterxml.jackson.databind.JsonNode jsonNode = mapper.readTree(data);
+            String text = "";
+            String responseId = jsonNode.has("id") ? jsonNode.get("id").asText() : "unknown";
 
-        Message message = new Message();
-        message.setContent(text);
-        sseEmitter.send(SseEmitter.event()
-            .id(null)
-            .data(message)
-            .reconnectTime(3000));
+            if (jsonNode.has("choices") && jsonNode.get("choices").isArray() && jsonNode.get("choices").size() > 0) {
+                com.fasterxml.jackson.databind.JsonNode choice = jsonNode.get("choices").get(0);
+
+                // Handle streaming response with delta
+                if (choice.has("delta") && choice.get("delta").has("content")) {
+                    text = choice.get("delta").get("content").asText();
+                }
+                // Handle non-streaming response with message
+                else if (choice.has("message") && choice.get("message").has("content")) {
+                    text = choice.get("message").get("content").asText();
+                }
+            }
+
+            log.info("id: {}, text: {}", responseId, text);
+
+            // Send the message to SSE stream
+            Message message = new Message();
+            message.setContent(text);
+            sseEmitter.send(SseEmitter.event()
+                    .id(null)
+                    .data(message)
+                    .reconnectTime(3000));
+
+        } catch (Exception parseEx) {
+            log.error("Failed to parse Tongyi AI response: {}", data, parseEx);
+
+            // Fallback: try original format parsing
+            try {
+                TongyiChatCompletions chatCompletions = mapper.readValue(data, TongyiChatCompletions.class);
+                String text = "";
+
+                if (chatCompletions.getOutput() != null) {
+                    if (chatCompletions.getOutput().getChoices() != null && !chatCompletions.getOutput().getChoices().isEmpty()) {
+                        var choice = chatCompletions.getOutput().getChoices().get(0);
+                        if (choice.getDelta() != null && choice.getDelta().getContent() != null) {
+                            text = choice.getDelta().getContent();
+                        } else if (choice.getMessage() != null && choice.getMessage().getContent() != null) {
+                            text = choice.getMessage().getContent();
+                        }
+                    } else if (chatCompletions.getOutput().getText() != null) {
+                        text = chatCompletions.getOutput().getText();
+                    }
+                }
+
+                log.info("fallback - id: {}, text: {}", chatCompletions.getId(), text);
+
+                Message message = new Message();
+                message.setContent(text);
+                sseEmitter.send(SseEmitter.event()
+                        .id(null)
+                        .data(message)
+                        .reconnectTime(3000));
+
+            } catch (Exception fallbackEx) {
+                log.error("Both OpenAI and Tongyi format parsing failed for data: {}", data, fallbackEx);
+
+                // Send error message
+                Message errorMessage = new Message();
+                errorMessage.setContent("Failed to parse AI response");
+                sseEmitter.send(SseEmitter.event()
+                        .id("[ERROR]")
+                        .data(errorMessage));
+            }
+        }
     }
 
     @Override
     public void onClosed(EventSource eventSource) {
         try {
             sseEmitter.send(SseEmitter.event()
-                .id("[DONE]")
-                .data("[DONE]"));
+                    .id("[DONE]")
+                    .data("[DONE]"));
         } catch (IOException e) {
             throw new RuntimeException(e);
         }
@@ -95,11 +152,11 @@ public class TongyiChatAIEventSourceListener extends EventSourceListener {
                 Message sseMessage = new Message();
                 sseMessage.setContent(message);
                 sseEmitter.send(SseEmitter.event()
-                    .id("[ERROR]")
-                    .data(sseMessage));
+                        .id("[ERROR]")
+                        .data(sseMessage));
                 sseEmitter.send(SseEmitter.event()
-                    .id("[DONE]")
-                    .data("[DONE]"));
+                        .id("[DONE]")
+                        .data("[DONE]"));
                 sseEmitter.complete();
                 return;
             }
@@ -118,11 +175,11 @@ public class TongyiChatAIEventSourceListener extends EventSourceListener {
             Message message = new Message();
             message.setContent("Tongyi Chat AI error：" + bodyString);
             sseEmitter.send(SseEmitter.event()
-                .id("[ERROR]")
-                .data(message));
+                    .id("[ERROR]")
+                    .data(message));
             sseEmitter.send(SseEmitter.event()
-                .id("[DONE]")
-                .data("[DONE]"));
+                    .id("[DONE]")
+                    .data("[DONE]"));
             sseEmitter.complete();
         } catch (Exception exception) {
             log.error("Tongyi Chat AI send data error:", exception);
