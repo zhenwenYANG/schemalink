@@ -68,17 +68,103 @@ public class TongyiChatAIEventSourceListener extends EventSourceListener {
             if (jsonNode.has("choices") && jsonNode.get("choices").isArray() && jsonNode.get("choices").size() > 0) {
                 com.fasterxml.jackson.databind.JsonNode choice = jsonNode.get("choices").get(0);
 
-                // Handle streaming response with delta
-                if (choice.has("delta") && choice.get("delta").has("content")) {
-                    text = choice.get("delta").get("content").asText();
+                // Handle streaming response with delta (guard null/missing)
+                com.fasterxml.jackson.databind.JsonNode contentNode = choice.path("delta").path("content");
+                if (!contentNode.isMissingNode() && !contentNode.isNull()) {
+                    if (contentNode.isTextual()) {
+                        text = contentNode.asText("");
+                    } else if (contentNode.isArray()) {
+                        StringBuilder sb = new StringBuilder();
+                        for (com.fasterxml.jackson.databind.JsonNode item : contentNode) {
+                            // Typical DashScope: [{"type":"text","text":"..."}]
+                            com.fasterxml.jackson.databind.JsonNode textNode = item.get("text");
+                            if (textNode != null && !textNode.isNull()) {
+                                sb.append(textNode.asText(""));
+                            }
+                        }
+                        text = sb.toString();
+                    }
                 }
-                // Handle non-streaming response with message
-                else if (choice.has("message") && choice.get("message").has("content")) {
-                    text = choice.get("message").get("content").asText();
+
+                // If no plain content, some Qwen models stream reasoning_content first
+                if (StringUtils.isBlank(text)) {
+                    com.fasterxml.jackson.databind.JsonNode reasoningNode = choice.path("delta").path("reasoning_content");
+                    if (!reasoningNode.isMissingNode() && !reasoningNode.isNull()) {
+                        if (reasoningNode.isTextual()) {
+                            text = reasoningNode.asText("");
+                        } else if (reasoningNode.isArray()) {
+                            StringBuilder sb = new StringBuilder();
+                            for (com.fasterxml.jackson.databind.JsonNode item : reasoningNode) {
+                                com.fasterxml.jackson.databind.JsonNode textNode = item.get("text");
+                                if (textNode != null && !textNode.isNull()) {
+                                    sb.append(textNode.asText(""));
+                                }
+                            }
+                            text = sb.toString();
+                        }
+                    }
+                }
+
+                // Non-streaming message content
+                if (StringUtils.isBlank(text)) {
+                    com.fasterxml.jackson.databind.JsonNode messageContent = choice.path("message").path("content");
+                    if (!messageContent.isMissingNode() && !messageContent.isNull()) {
+                        if (messageContent.isTextual()) {
+                            text = messageContent.asText("");
+                        } else if (messageContent.isArray()) {
+                            StringBuilder sb = new StringBuilder();
+                            for (com.fasterxml.jackson.databind.JsonNode item : messageContent) {
+                                com.fasterxml.jackson.databind.JsonNode textNode = item.get("text");
+                                if (textNode != null && !textNode.isNull()) {
+                                    sb.append(textNode.asText(""));
+                                }
+                            }
+                            text = sb.toString();
+                        }
+                    }
+                }
+            }
+
+            // DashScope variants: try output_text_delta (streaming text) and output_text (aggregated)
+            if (StringUtils.isBlank(text)) {
+                com.fasterxml.jackson.databind.JsonNode outDelta = jsonNode.path("output_text_delta");
+                if (!outDelta.isMissingNode() && !outDelta.isNull()) {
+                    if (outDelta.isTextual()) {
+                        text = outDelta.asText("");
+                    } else if (outDelta.isArray()) {
+                        StringBuilder sb = new StringBuilder();
+                        for (com.fasterxml.jackson.databind.JsonNode item : outDelta) {
+                            if (item != null && !item.isNull()) {
+                                sb.append(item.asText(""));
+                            }
+                        }
+                        text = sb.toString();
+                    }
+                }
+            }
+            if (StringUtils.isBlank(text)) {
+                com.fasterxml.jackson.databind.JsonNode outText = jsonNode.path("output_text");
+                if (!outText.isMissingNode() && !outText.isNull()) {
+                    if (outText.isTextual()) {
+                        text = outText.asText("");
+                    } else if (outText.isArray()) {
+                        StringBuilder sb = new StringBuilder();
+                        for (com.fasterxml.jackson.databind.JsonNode item : outText) {
+                            if (item != null && !item.isNull()) {
+                                sb.append(item.asText(""));
+                            }
+                        }
+                        text = sb.toString();
+                    }
                 }
             }
 
             log.info("id: {}, text: {}", responseId, text);
+
+            // Ignore heartbeat/placeholder frames where content is blank or literal "null"
+            if (StringUtils.isBlank(text) || "null".equalsIgnoreCase(text.trim())) {
+                return;
+            }
 
             // Send the message to SSE stream
             Message message = new Message();
@@ -110,6 +196,11 @@ public class TongyiChatAIEventSourceListener extends EventSourceListener {
                 }
 
                 log.info("fallback - id: {}, text: {}", chatCompletions.getId(), text);
+
+                // Ignore heartbeat/placeholder frames where content is blank or literal "null"
+                if (StringUtils.isBlank(text) || "null".equalsIgnoreCase(text.trim())) {
+                    return;
+                }
 
                 Message message = new Message();
                 message.setContent(text);

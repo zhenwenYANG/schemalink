@@ -186,10 +186,21 @@ public class TongyiChatAIStreamClient {
             requestBody.put("model", this.model);
             requestBody.put("messages", chatMessages);
             requestBody.put("stream", true);
-            
+
+            // Some finetuned Qwen3 models only stream text fields (output_text_delta/output_text)
+            // and do not populate choices[].delta.content under result_format=message.
+            // Switch to result_format=text for ft models to ensure text is returned.
+            String resultFormat = "message";
+            if (this.model != null && this.model.toLowerCase().contains("ft")) {
+                resultFormat = "text";
+            }
+
             Map<String, Object> parameters = new HashMap<>();
-            parameters.put("result_format", "message");
+            parameters.put("result_format", resultFormat);
             parameters.put("incremental_output", true);
+            // Some finetune models require reasoning output to be enabled to emit text tokens
+            parameters.put("enable_search", false);
+            parameters.put("repetition_penalty", 1.0);
             requestBody.put("parameters", parameters);
 
             EventSource.Factory factory = EventSources.createFactory(this.okHttpClient);
@@ -199,6 +210,7 @@ public class TongyiChatAIStreamClient {
             
             // Debug log for request body
             log.info("Tongyi AI request URL: {}", apiHost);
+            log.info("Tongyi AI model: {}, result_format: {}", this.model, resultFormat);
             log.info("Tongyi AI request body: {}", requestBodyJson);
             log.info("Tongyi AI API Key: {}", apiKey != null ? apiKey.substring(0, Math.min(10, apiKey.length())) + "..." : "null");
             
