@@ -7,6 +7,7 @@ services:
     container_name: llm_schemalink
     environment:
       - SPRING_PROFILES_ACTIVE=release
+      - FRONT_BASE_PATH=/schemalink
       - JAVA_OPTS=-Xmx2048m -Xms1024m -Djava.net.preferIPv4Stack=true
       - TZ=Asia/Shanghai
       # Override database connection with full URL to bypass DNS issues
@@ -33,7 +34,7 @@ services:
       - "host.docker.internal:host-gateway"
       - "mysql-server:36.134.37.53"
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:10821/api/system"]
+      test: ["CMD", "curl", "-f", "http://localhost:10821/schemalink/api/system"]
       interval: 30s
       timeout: 10s
       retries: 5

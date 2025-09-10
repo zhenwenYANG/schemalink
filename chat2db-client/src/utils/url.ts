@@ -84,5 +84,5 @@ export function generateUrl(key: string) {
   if (__ENV__ === 'desktop') {
     return window.location.href.split('/#/')[0] + '/#/' + key;
   }
-  return window.location.origin + '/' + key;
+  return window.location.origin + '/schemalink/' + key;
 }

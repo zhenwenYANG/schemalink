@@ -9,7 +9,7 @@ COPY chat2db-client/ ./
 
 # Install dependencies and build frontend for production
 RUN yarn install --frozen-lockfile && \
-    UMI_ENV=prod yarn build:web:prod --config app_port=10821 --config public_path=/static/front/
+    UMI_ENV=prod yarn build:web:prod --app_port=10821
 
 # Stage 2: Final Runtime Image
 FROM openjdk:17-alpine
@@ -37,7 +37,7 @@ EXPOSE 10821
 
 # Add health check
 HEALTHCHECK --interval=30s --timeout=3s --start-period=60s --retries=3 \
-  CMD curl -f http://localhost:10821/api/system || exit 1
+  CMD curl -f http://localhost:10821/schemalink/api/system || exit 1
 
 # Run the application
 ENTRYPOINT ["java", \
@@ -46,4 +46,6 @@ ENTRYPOINT ["java", \
     "-Dspring.thymeleaf.prefix=file:/app/thymeleaf/", \
     "-Djava.net.preferIPv4Stack=true", \
     "-Dfile.encoding=UTF-8", \
+    "-Dserver.compression.enabled=false", \
+    "-Dserver.servlet.context-path=/schemalink", \
     "-jar", "app.jar"]

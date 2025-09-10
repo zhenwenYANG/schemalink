@@ -117,7 +117,7 @@ function MainPage() {
       navConfig[activeIndex].isLoad = true;
       setNavConfig([...navConfig]);
       if (__ENV__ !== 'desktop') {
-        const href = window.location.origin + '/' + activeNavKey;
+        const href = window.location.origin + '/schemalink/' + activeNavKey;
         window.history.pushState({}, '', href);
       }
     }
