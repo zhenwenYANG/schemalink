@@ -5,6 +5,7 @@ import java.util.function.Function;
 
 import ai.chat2db.server.tools.base.constant.EasyToolsConstant;
 import ai.chat2db.server.tools.base.wrapper.Result;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.experimental.SuperBuilder;
@@ -46,6 +47,7 @@ public class DataResult<T> implements Serializable, Result<T> {
     /**
      * solution link
      */
+    @JsonIgnore
     private String solutionLink;
 
     /**

@@ -9,9 +9,9 @@ import java.util.stream.Collectors;
 
 import ai.chat2db.server.tools.base.constant.EasyToolsConstant;
 import ai.chat2db.server.tools.base.wrapper.Result;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import ai.chat2db.server.tools.base.wrapper.param.PageQueryParam;
 
-import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.experimental.SuperBuilder;
@@ -59,6 +59,7 @@ public class WebPageResult<T> implements Serializable, Result<List<T>> {
     /**
      * solution link
      */
+    @JsonIgnore
     private String solutionLink;
 
     public WebPageResult() {

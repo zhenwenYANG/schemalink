@@ -8,6 +8,7 @@ import java.util.stream.Collectors;
 
 import ai.chat2db.server.tools.base.constant.EasyToolsConstant;
 import ai.chat2db.server.tools.base.wrapper.Result;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import ai.chat2db.server.tools.base.wrapper.param.PageQueryParam;
 import ai.chat2db.server.tools.base.wrapper.result.web.WebPageResult;
 import ai.chat2db.server.tools.base.wrapper.result.web.WebPageResult.Page;
@@ -73,6 +74,7 @@ public class PageResult<T> implements Serializable, Result<List<T>> {
     /**
      * solution link
      */
+    @JsonIgnore
     private String solutionLink;
 
     public PageResult() {

@@ -25,6 +25,11 @@ public class TableVO {
     private String comment;
 
     /**
+     * Custom comment (user-defined, not from DB metadata)
+     */
+    private String customComment;
+
+    /**
      * Column
      */
     private List<TableColumn> columnList;

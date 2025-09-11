@@ -5,6 +5,7 @@ import java.io.Serializable;
 
 import ai.chat2db.server.tools.base.constant.EasyToolsConstant;
 import ai.chat2db.server.tools.base.wrapper.Result;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.experimental.SuperBuilder;
@@ -46,6 +47,7 @@ public class ActionResult implements Serializable, Result {
     /**
      * solution link
      */
+    @JsonIgnore
     private String solutionLink;
 
     /**
@@ -129,7 +131,7 @@ public class ActionResult implements Serializable, Result {
         result.errorCode = errorCode;
         result.errorMessage = errorMessage;
         result.success = Boolean.FALSE;
-        result.solutionLink("https://github.com/chat2db/Chat2DB/wiki/Chat2DB");
+        // do not expose solution link in responses
         result.errorDetail(errorDetail);
         return result;
     }

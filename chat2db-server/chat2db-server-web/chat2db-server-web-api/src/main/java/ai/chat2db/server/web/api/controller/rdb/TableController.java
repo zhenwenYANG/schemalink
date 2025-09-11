@@ -18,8 +18,6 @@ import ai.chat2db.server.web.api.controller.rdb.vo.IndexVO;
 import ai.chat2db.server.web.api.controller.rdb.vo.SqlVO;
 import ai.chat2db.server.web.api.controller.rdb.vo.TableVO;
 import ai.chat2db.spi.model.*;
-import ai.chat2db.spi.sql.Chat2DBContext;
-import ai.chat2db.spi.sql.ConnectInfo;
 import com.google.common.collect.Lists;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
@@ -27,8 +25,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 @Slf4j
 @ConnectionInfoAspect
@@ -39,16 +35,12 @@ public class TableController extends EmbeddingController {
     @Autowired
     private TableService tableService;
 
-    @Autowired
-    private DlTemplateService dlTemplateService;
 
     @Autowired
     private RdbWebConverter rdbWebConverter;
 
     @Autowired
-    private DatabaseService databaseService;
-
-    public static ExecutorService singleThreadExecutor = Executors.newSingleThreadExecutor();
+    private ai.chat2db.server.domain.api.service.CustomCommentService customCommentService;
 
     /**
      * Query the table list under the current DB
@@ -64,6 +56,13 @@ public class TableController extends EmbeddingController {
         tableSelector.setIndexList(false);
         PageResult<Table> tableDTOPageResult = tableService.pageQuery(queryParam, tableSelector);
         List<TableVO> tableVOS = rdbWebConverter.tableDto2vo(tableDTOPageResult.getData());
+        // Enrich with custom comments without altering original DB comments
+        if (tableVOS != null) {
+            for (TableVO vo : tableVOS) {
+                DataResult<String> cc = customCommentService.getTableComment(request.getDataSourceId(), request.getDatabaseName(), request.getSchemaName(), vo.getName());
+                vo.setCustomComment(cc.getData());
+            }
+        }
 //        ConnectInfo connectInfo = Chat2DBContext.getConnectInfo();
 //        singleThreadExecutor.submit(() -> {
 //            try {
@@ -109,8 +108,52 @@ public class TableController extends EmbeddingController {
         TableQueryParam queryParam = rdbWebConverter.tableRequest2param(request);
         List<TableColumn> tableColumns = tableService.queryColumns(queryParam);
         List<ColumnVO> tableVOS = rdbWebConverter.columnDto2vo(tableColumns);
+        if (tableVOS != null) {
+            for (ColumnVO vo : tableVOS) {
+                DataResult<String> cc = customCommentService.getColumnComment(request.getDataSourceId(), request.getDatabaseName(), request.getSchemaName(), request.getTableName(), vo.getName());
+                vo.setCustomComment(cc.getData());
+            }
+        }
         return ListResult.of(tableVOS);
     }
+
+    @PostMapping("/custom/table/comment/save")
+    public ActionResult saveTableCustomComment(@Valid @RequestBody CustomTableCommentSaveRequest request) {
+        return customCommentService.saveTableComment(request.getDataSourceId(), request.getDatabaseName(), request.getSchemaName(), request.getTableName(), request.getCustomComment());
+    }
+
+    @GetMapping("/custom/table/comment/get")
+    public ListResult<ai.chat2db.server.domain.api.model.TableCustomComment> getTableCustomComment(@RequestParam Long dataSourceId,
+                                                    @RequestParam String databaseName,
+                                                    @RequestParam(required = false) String schemaName,
+                                                    @RequestParam(required = false) String tableName) {
+        if (tableName == null || tableName.isEmpty()) {
+            return ListResult.of(customCommentService.listTableComments(dataSourceId, databaseName, schemaName));
+        }
+        String cc = customCommentService.getTableComment(dataSourceId, databaseName, schemaName, tableName).getData();
+        ai.chat2db.server.domain.api.model.TableCustomComment one = new ai.chat2db.server.domain.api.model.TableCustomComment();
+        one.setDataSourceId(dataSourceId);
+        one.setDatabaseName(databaseName);
+        one.setSchemaName(schemaName);
+        one.setTableName(tableName);
+        one.setCustomComment(cc);
+        return ListResult.of(java.util.Arrays.asList(one));
+    }
+
+    @PostMapping("/custom/column/comment/save")
+    public ActionResult saveColumnCustomComment(@Valid @RequestBody CustomColumnCommentSaveRequest request) {
+        return customCommentService.saveColumnComment(request.getDataSourceId(), request.getDatabaseName(), request.getSchemaName(), request.getTableName(), request.getColumnName(), request.getCustomComment());
+    }
+
+    @GetMapping("/custom/column/comment/get")
+    public DataResult<String> getColumnCustomComment(@RequestParam Long dataSourceId,
+                                                     @RequestParam String databaseName,
+                                                     @RequestParam(required = false) String schemaName,
+                                                     @RequestParam String tableName,
+                                                     @RequestParam String columnName) {
+        return customCommentService.getColumnComment(dataSourceId, databaseName, schemaName, tableName, columnName);
+    }
+
 
     @GetMapping("/copy_dml_sql")
     public DataResult<String> copyDmlSql(@Valid DmlSqlCopyRequest request) {

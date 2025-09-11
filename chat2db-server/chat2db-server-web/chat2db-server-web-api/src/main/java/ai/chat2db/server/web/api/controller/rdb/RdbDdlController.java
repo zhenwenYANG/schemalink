@@ -57,6 +57,9 @@ public class RdbDdlController extends EmbeddingController {
 
     public static ExecutorService singleThreadExecutor = Executors.newSingleThreadExecutor();
 
+    @Autowired
+    private ai.chat2db.server.domain.api.service.CustomCommentService customCommentService;
+
     /**
      * Query the table list under the current DB
      *
@@ -131,6 +134,12 @@ public class RdbDdlController extends EmbeddingController {
         TableQueryParam queryParam = rdbWebConverter.tableRequest2param(request);
         List<TableColumn> tableColumns = tableService.queryColumns(queryParam);
         List<ColumnVO> tableVOS = rdbWebConverter.columnDto2vo(tableColumns);
+        if (tableVOS != null) {
+            for (ColumnVO vo : tableVOS) {
+                DataResult<String> cc = customCommentService.getColumnComment(request.getDataSourceId(), request.getDatabaseName(), request.getSchemaName(), request.getTableName(), vo.getName());
+                vo.setCustomComment(cc.getData());
+            }
+        }
         return ListResult.of(tableVOS);
     }
 

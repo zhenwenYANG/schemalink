@@ -64,6 +64,11 @@ public class ColumnVO {
     private String comment;
 
     /**
+     * Custom comment (user-defined, not from DB metadata)
+     */
+    private String customComment;
+
+    /**
      * Is it a primary key?
      */
     private Boolean primaryKey;
