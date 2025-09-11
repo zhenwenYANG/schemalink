@@ -10,7 +10,7 @@ import lombok.Setter;
 
 @Getter
 @Setter
-@TableName("column_custom_comment")
+@TableName("`column_custom_comment`")
 public class ColumnCustomCommentDO implements Serializable {
 
     private static final long serialVersionUID = 1L;

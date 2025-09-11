@@ -33,12 +33,6 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
       - "mysql-server:36.134.37.53"
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:10821/schemalink/api/system"]
-      interval: 30s
-      timeout: 10s
-      retries: 5
-      start_period: 60s
 
 networks:
   schemalink-network:
