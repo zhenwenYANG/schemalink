@@ -7,11 +7,15 @@ import ai.chat2db.server.domain.api.param.ShowCreateTableParam;
 import ai.chat2db.server.domain.api.param.TableQueryParam;
 import ai.chat2db.server.domain.api.service.ConfigService;
 import ai.chat2db.server.domain.api.service.DataSourceService;
+import ai.chat2db.server.domain.api.service.CustomCommentService;
 import ai.chat2db.server.domain.api.service.TableService;
 import ai.chat2db.server.tools.base.enums.WhiteListTypeEnum;
 import ai.chat2db.server.tools.base.wrapper.result.DataResult;
 import ai.chat2db.server.tools.common.exception.ParamBusinessException;
 import ai.chat2db.server.tools.common.util.EasyEnumUtils;
+import ai.chat2db.spi.model.Table;
+import ai.chat2db.spi.model.TableColumn;
+import ai.chat2db.server.domain.api.param.TableSelector;
 import ai.chat2db.server.web.api.aspect.ConnectionInfoAspect;
 import ai.chat2db.server.web.api.controller.ai.azure.client.AzureOpenAIClient;
 import ai.chat2db.server.web.api.controller.ai.azure.listener.AzureOpenAIEventSourceListener;
@@ -92,6 +96,9 @@ public class ChatController {
 
     @Autowired
     private TableService tableService;
+
+    @Autowired
+    private CustomCommentService customCommentService;
 
     @Autowired
     private ChatConverter chatConverter;
@@ -569,13 +576,68 @@ public class ChatController {
         try {
              schemaContent = tableNames.stream().map(tableName -> {
                 tableQueryParam.setTableName(tableName);
-                return queryTableDdl(tableName, tableQueryParam);
+                return buildTableDocWithPreferCustomComment(tableQueryParam);
             }).collect(Collectors.toList());
         } catch (Exception exception) {
             log.error("query table error, do nothing");
         }
 
         return JSON.toJSONString(schemaContent);
+    }
+
+    /**
+     * Build a concise table schema doc with comments, preferring custom comments first.
+     * Fallback to DB-native comments when custom comment is absent.
+     */
+    private String buildTableDocWithPreferCustomComment(TableQueryParam request) {
+        try {
+            TableQueryParam param = new TableQueryParam();
+            param.setDataSourceId(request.getDataSourceId());
+            param.setDatabaseName(request.getDatabaseName());
+            param.setSchemaName(request.getSchemaName());
+            param.setTableName(request.getTableName());
+
+            TableSelector selector = new TableSelector();
+            selector.setColumnList(true);
+            selector.setIndexList(false);
+            DataResult<Table> tableRes = tableService.query(param, selector);
+            Table t = tableRes.getData();
+            if (t == null) {
+                return queryTableDdl(request.getTableName(), request);
+            }
+
+            String customTableCmt = customCommentService.getTableComment(
+                request.getDataSourceId(), request.getDatabaseName(), request.getSchemaName(), request.getTableName()
+            ).getData();
+            String tableComment = org.apache.commons.lang3.StringUtils.isNotBlank(customTableCmt) ? customTableCmt : t.getComment();
+
+            StringBuilder sb = new StringBuilder();
+            sb.append("TABLE ").append(t.getName());
+            if (org.apache.commons.lang3.StringUtils.isNotBlank(tableComment)) {
+                sb.append(" COMMENT: ").append(tableComment);
+            }
+            sb.append("\nCOLUMNS:\n");
+            if (t.getColumnList() != null) {
+                for (TableColumn c : t.getColumnList()) {
+                    String customColCmt = customCommentService.getColumnComment(
+                        request.getDataSourceId(), request.getDatabaseName(), request.getSchemaName(), request.getTableName(), c.getName()
+                    ).getData();
+                    String colComment = org.apache.commons.lang3.StringUtils.isNotBlank(customColCmt) ? customColCmt : c.getComment();
+                    sb.append("- ").append(c.getName());
+                    if (org.apache.commons.lang3.StringUtils.isNotBlank(c.getColumnType())) {
+                        sb.append(" ").append(c.getColumnType());
+                    }
+                    if (org.apache.commons.lang3.StringUtils.isNotBlank(colComment)) {
+                        sb.append(" COMMENT: ").append(colComment);
+                    }
+                    sb.append("\n");
+                }
+            }
+            return sb.toString();
+        } catch (Exception e) {
+            // fallback to DDL on any error
+            return queryTableDdl(request.getTableName(), request);
+        }
     }
 
     /**
