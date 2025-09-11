@@ -136,7 +136,7 @@ public abstract class RdbWebConverter {
      * @param request
      * @return
      */
-    @Mapping(source = "name", target = "tableName")
+    @Mapping(source = "tableName", target = "tableName")
     public abstract ShowCreateTableParam ddlExport2showTableCreate(DdlExportRequest request);
 
     /**
@@ -145,7 +145,7 @@ public abstract class RdbWebConverter {
      * @param request
      * @return
      */
-    @Mapping(source = "name", target = "sequenceName")
+    @Mapping(source = "tableName", target = "sequenceName")
     public abstract ShowCreateSequenceParam ddlExport2showSequenceCreate(DdlExportRequest request);
 
     /**

@@ -15,9 +15,9 @@ import lombok.Data;
 public class DdlExportRequest extends DataSourceBaseRequest {
 
     /**
-     * Name
+     * Table Name
      */
     @NotNull
-    private String name;
+    private String tableName;
 
 }
