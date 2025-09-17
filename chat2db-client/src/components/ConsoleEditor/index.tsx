@@ -212,7 +212,7 @@ function ConsoleEditor(props: IProps, ref: ForwardedRef<IConsoleRef>) {
       dataSourceId,
       databaseName,
       schemaName,
-      tableNames: syncTableModel ? selectedTables : null,
+      tableNames: selectedTables?.length ? selectedTables.join(',') : null,
       ext,
     });
 
@@ -395,6 +395,9 @@ function ConsoleEditor(props: IProps, ref: ForwardedRef<IConsoleRef>) {
               disabled={isLoading}
               aiType={aiConfig?.aiSqlSource}
               tables={tableNameList}
+              dataSourceId={boundInfo.dataSourceId}
+              databaseName={boundInfo.databaseName}
+              schemaName={boundInfo.schemaName}
               onPressEnter={(value: string) => {
                 handleAiChat(value, IPromptType.NL_2_SQL);
               }}

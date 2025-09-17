@@ -146,7 +146,7 @@ export default function createRequest<P = void, R = void>(url: string, options?:
     // 在url上按照定义规则拼接params
     const paramsInUrl: string[] = [];
 
-    const _url = url.replace(/:(.+?)\b/, (_, name: string) => {
+    const _url = url.replace(/:([^\/\s]+)/g, (_, name: string) => {
       const value = params[name];
       paramsInUrl.push(name);
       return `${value}`;

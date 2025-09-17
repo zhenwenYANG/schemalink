@@ -5,6 +5,7 @@ import { Button, Input, Popover, Select, Radio, Space } from 'antd';
 import i18n from '@/i18n/';
 import Iconfont from '@/components/Iconfont';
 import { AIType } from '@/typings/ai';
+import TableDatasetSelector from '../TableDatasetSelector';
 
 export const enum SyncModelType {
   AUTO = 0,
@@ -20,6 +21,9 @@ interface IProps {
   aiType: AIType;
   disabled?: boolean;
   isStream?: boolean;
+  dataSourceId?: number;
+  databaseName?: string;
+  schemaName?: string;
   onPressEnter: (value: string) => void;
   onSelectTableSyncModel: (model: number) => void;
   onSelectTables?: (tables: string[]) => void;
@@ -42,39 +46,17 @@ const ChatInput = (props: IProps) => {
   };
 
   const renderSelectTable = () => {
-    const { tables, onSelectTableSyncModel, selectedTables, onSelectTables } = props;
-    const options = (tables || []).map((t) => ({ value: t, label: t }));
+    const { tables, selectedTables, onSelectTables, dataSourceId, databaseName, schemaName } = props;
     return (
       <div className={styles.aiSelectedTable}>
-        <Radio.Group
-          onChange={(v) => onSelectTableSyncModel(v.target.value)}
-          // value={syncTableModel}
-          value={SyncModelType.MANUAL}
-          style={{ marginBottom: '8px' }}
-        >
-          <Space direction="horizontal">
-            {/* <Radio value={SyncModelType.AUTO}>自动</Radio> */}
-            <Radio value={SyncModelType.MANUAL}>手动</Radio>
-          </Space>
-        </Radio.Group>
-        {/* {syncTableModel === 0 ? (
-          i18n('chat.input.syncTable.tips')
-        ) : (
-        )} */}
-        <>
-          <span className={styles.aiSelectedTableTips}>{i18n('chat.input.remain.tooltip')}</span>
-          <Select
-            showSearch
-            mode="multiple"
-            allowClear
-            options={options}
-            placeholder={i18n('chat.input.tableSelect.placeholder')}
-            value={selectedTables}
-            onChange={(v) => {
-              onSelectTables && onSelectTables(v);
-            }}
-          />
-        </>
+        <TableDatasetSelector
+          tables={tables}
+          selectedTables={selectedTables}
+          dataSourceId={dataSourceId}
+          databaseName={databaseName}
+          schemaName={schemaName}
+          onSelectTables={onSelectTables}
+        />
       </div>
     );
   };
