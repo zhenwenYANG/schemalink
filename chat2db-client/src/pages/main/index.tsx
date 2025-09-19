@@ -1,15 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Button, Dropdown, Tooltip } from 'antd';
-import classnames from 'classnames';
+// import { useNavigate } from 'react-router-dom';
+// import { Button, Dropdown, Tooltip } from 'antd';
+// import classnames from 'classnames';
 
-import Iconfont from '@/components/Iconfont';
-import BrandLogo from '@/components/BrandLogo';
+// import Iconfont from '@/components/Iconfont';
+// import BrandLogo from '@/components/BrandLogo';
 
 import i18n from '@/i18n';
-import { userLogout } from '@/service/user';
+// import { userLogout } from '@/service/user';
 import { INavItem } from '@/typings/main';
-import { IRole } from '@/typings/user';
+// import { IRole } from '@/typings/user';
 
 // ----- hooks -----
 import getConnectionEnvList from './functions/getConnection';
@@ -28,12 +28,12 @@ import Workspace from './workspace';
 import Dashboard from './dashboard';
 import Connection from './connection';
 import Team from './team';
-import Setting from '@/blocks/Setting';
+// import Setting from '@/blocks/Setting';
 
 import styles from './index.less';
 import { useUpdateEffect } from '@/hooks';
-import { getLinkBasedOnTimezone } from '@/utils/timezone';
-import { RocketIcon } from 'lucide-react';
+// import { getLinkBasedOnTimezone } from '@/utils/timezone';
+// import { RocketIcon } from 'lucide-react';
 
 const initNavConfig: INavItem[] = [
   {
@@ -71,7 +71,7 @@ const initNavConfig: INavItem[] = [
 ];
 
 function MainPage() {
-  const navigate = useNavigate();
+  // const navigate = useNavigate();
   const { userInfo } = useUserStore((state) => {
     return {
       userInfo: state.curUser,
@@ -153,42 +153,42 @@ function MainPage() {
     }
   };
 
-  const handleLogout = () => {
-    userLogout().then(() => {
-      setCurUser(undefined);
-      navigate('/login');
-    });
-  };
+  // const handleLogout = () => {
+  //   userLogout().then(() => {
+  //     setCurUser(undefined);
+  //     navigate('/login');
+  //   });
+  // };
 
-  const renderUser = () => {
-    return (
-      <Dropdown
-        menu={{
-          items: [
-            {
-              key: '1',
-              label: (
-                <div className={styles.userDropdown} onClick={handleLogout}>
-                  <Iconfont code="&#xe6b2;" />
-                  {i18n('login.text.logout')}
-                </div>
-              ),
-            },
-          ],
-        }}
-        placement="bottomRight"
-        trigger={['click']}
-      >
-        <div className={styles.userBox}>
-          <Iconfont code="&#xe64c;" className={styles.questionIcon} />
-        </div>
-      </Dropdown>
-    );
-  };
+  // const renderUser = () => {
+  //   return (
+  //     <Dropdown
+  //       menu={{
+  //         items: [
+  //           {
+  //             key: '1',
+  //             label: (
+  //               <div className={styles.userDropdown} onClick={handleLogout}>
+  //                 <Iconfont code="&#xe6b2;" />
+  //                 {i18n('login.text.logout')}
+  //               </div>
+  //             ),
+  //           },
+  //         ],
+  //       }}
+  //       placement="bottomRight"
+  //       trigger={['click']}
+  //     >
+  //       <div className={styles.userBox}>
+  //         <Iconfont code="&#xe64c;" className={styles.questionIcon} />
+  //       </div>
+  //     </Dropdown>
+  //   );
+  // };
 
   return (
     <div className={styles.page}>
-      <div className={styles.layoutLeft}>
+      {/* <div className={styles.layoutLeft}>
         {isMac === void 0 && <BrandLogo size={38} className={styles.brandLogo} />}
         <ul className={styles.navList}>
           {navConfig.map((item) => {
@@ -216,12 +216,12 @@ function MainPage() {
               }}
             />
           </Tooltip>
-          {/* <Tooltip placement="right" title="个人中心">
+          <Tooltip placement="right" title="个人中心">
             {userInfo?.roleCode !== IRole.DESKTOP ? renderUser() : null}
-          </Tooltip> */}
+          </Tooltip>
           <Setting className={styles.setIcon} />
         </div>
-      </div>
+      </div> */}
       <div className={styles.layoutRight}>
         {navConfig.map((item) => {
           return (

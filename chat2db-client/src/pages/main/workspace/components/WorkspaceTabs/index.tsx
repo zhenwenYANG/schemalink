@@ -14,9 +14,9 @@ import DatabaseTableEditor from '@/blocks/DatabaseTableEditor';
 import SequenceEditor from '@/blocks/SequenceEditor';
 import SQLExecute from '../SQLExecute';
 import ViewAllTable from '../ViewAllTable';
-import Iconfont from '@/components/Iconfont';
+// import Iconfont from '@/components/Iconfont';
 import ShortcutKey from '@/components/ShortcutKey';
-
+import IconPlus from '@ant-design/icons/lib/icons/PlusOutlined';
 // ---- store -----
 import {
   getOpenConsoleList,
@@ -289,7 +289,7 @@ const WorkspaceTabs = memo(() => {
             createNewConsole();
           }}
         >
-          <Iconfont code="&#xe63a;" />
+          <IconPlus />
           {i18n('common.button.createConsole')}
         </Button>
       </div>

@@ -29,9 +29,9 @@ export function getPrimaryColor(): PrimaryColorType {
   if (primaryColor) {
     return primaryColor
   }
-  localStorage.setItem('primary-color', PrimaryColorType.Golden_Purple)
+  localStorage.setItem('primary-color', PrimaryColorType.Polar_Blue)
   // 默认主题色
-  return PrimaryColorType.Golden_Purple
+  return PrimaryColorType.Polar_Blue
 }
 
 export function setPrimaryColor(primaryColor: PrimaryColorType) {

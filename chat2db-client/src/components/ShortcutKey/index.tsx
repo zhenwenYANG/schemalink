@@ -23,14 +23,8 @@ const keyboardKey = (function () {
 })();
 
 const shortcutsList = [
-  {
-    title: i18n('common.text.textToSQL'),
-    keys: ['Enter'],
-  },
-  {
-    title: i18n('common.text.optimizeSQL'),
-    keys: [i18n('common.text.editorRightClick')],
-  },
+  
+  
   {
     title: i18n('common.text.executeSelectedSQL'),
     keys: [keyboardKey.command, 'R'],
@@ -43,13 +37,22 @@ const shortcutsList = [
     title: i18n('common.button.createConsole'),
     keys: [keyboardKey.command, keyboardKey.Shift, 'L'],
   },
+  {
+    title: i18n('common.text.textToSQL'),
+    keys: ['Enter'],
+  },
+  {
+    title: i18n('common.text.optimizeSQL'),
+    keys: [i18n('common.text.editorRightClick')],
+  },
+  
 ];
 
 export default memo<IProps>((props) => {
   const { className, slot } = props;
   return (
     <div className={classnames(styles.box, className)}>
-      <div className={styles.letterpress}>Chat2DB</div>
+      <div className={styles.letterpress}>数据库</div>
       <div className={styles.shortcuts}>
         {shortcutsList.map((t, i) => {
           return (

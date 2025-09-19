@@ -46,7 +46,8 @@ const mockUrl = 'https://yapi.com/mock/1000160';
 const desktopServiceUrl = `http://127.0.0.1:${__APP_PORT__ || '10824'}`;
 
 // 非桌面端的服务器地址
-const prodServiceUrl = location.origin + '/schemalink';
+// const prodServiceUrl = location.origin + '/schemalink';
+const prodServiceUrl = 'https://llmapi.jszfti.com/schemalink';
 
 // 是否自定义了 _BaseURL || 是否为桌面端地址
 const baseURL =
@@ -85,7 +86,7 @@ const errorHandler = (error: ResponseError, errorLevel: IErrorLevel) => {
 
 const request = extend({
   // prefix: '/api',
-  credentials: 'include', // 默认请求是否带上cookie
+  // credentials: 'include', // 默认请求是否带上cookie
   headers: {
     'Content-Type': 'application/json',
     Accept: 'application/json',

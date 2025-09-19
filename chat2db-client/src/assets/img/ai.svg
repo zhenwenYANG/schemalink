@@ -1,30 +1,20 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<svg width="16px" height="16px" viewBox="0 0 16 16" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
-    <title>编组备份 3</title>
-    <defs>
-        <linearGradient x1="103.409056%" y1="45.6636592%" x2="0%" y2="56.7844134%" id="linearGradient-1">
-            <stop stop-color="#9254DE" offset="0%"></stop>
-            <stop stop-color="#597EF7" offset="100%"></stop>
-        </linearGradient>
-        <linearGradient x1="100%" y1="78.8755101%" x2="-16.736587%" y2="45.9186916%" id="linearGradient-2">
-            <stop stop-color="#9254DE" offset="0%"></stop>
-            <stop stop-color="#597EF7" offset="100%"></stop>
-        </linearGradient>
-        <linearGradient x1="100%" y1="60.525759%" x2="0%" y2="8.04063429%" id="linearGradient-3">
-            <stop stop-color="#9254DE" offset="0%"></stop>
-            <stop stop-color="#597EF7" offset="100%"></stop>
-        </linearGradient>
-    </defs>
-    <g id="页面-1" stroke="none" stroke-width="1" fill="none" fill-rule="evenodd">
-        <g id="连接管理" transform="translate(-349.000000, -99.000000)">
-            <g id="编组-11" transform="translate(349.000000, 98.000000)">
-                <g id="编组-2" transform="translate(0.000000, 1.000000)">
-                    <rect id="矩形" x="0" y="0" width="16" height="16"></rect>
-                    <circle id="椭圆形" stroke="url(#linearGradient-1)" stroke-width="1.5" cx="8" cy="8" r="7.25"></circle>
-                    <circle id="椭圆形" stroke="url(#linearGradient-2)" stroke-width="1.5" cx="5.81818182" cy="8" r="5.06818182"></circle>
-                    <circle id="椭圆形" stroke="url(#linearGradient-3)" stroke-width="1.5" cx="8" cy="8" r="2.88636364"></circle>
-                </g>
-            </g>
-        </g>
-    </g>
+<svg width="16" height="17" viewBox="0 0 16 17" fill="none" xmlns="http://www.w3.org/2000/svg">
+<path d="M12.634 8.51858C11.136 8.51858 9.4525 7.48258 8 6.48508C6.46 5.42108 4.766 4.01758 3.366 4.01758C1.938 4.01758 1 5.32308 1 6.48508V6.58308C1 8.43959 1.7375 10.2201 3.05025 11.5328C4.36301 12.8456 6.14348 13.5831 8 13.5831C9.85651 13.5831 11.637 12.8456 12.9497 11.5328C14.2625 10.2201 15 8.43959 15 6.58308C14.9545 7.52108 14.2895 8.51858 12.634 8.51858Z" fill="url(#paint0_linear_17958_34709)"/>
+<path d="M12.634 4.02149C11.234 4.02149 9.54 5.42149 8 6.48549C6.5475 7.48299 4.864 8.51549 3.366 8.51549C1.7105 8.51549 1.0455 7.52149 1 6.58349C1 8.44001 1.7375 10.2205 3.05025 11.5332C4.36301 12.846 6.14348 13.5835 8 13.5835C9.85651 13.5835 11.637 12.846 12.9497 11.5332C14.2625 10.2205 15 8.44001 15 6.58349V6.48549C15 5.32349 14.0655 4.01799 12.634 4.02149Z" fill="url(#paint1_linear_17958_34709)"/>
+<path d="M8 6.48438C9.4525 7.48187 11.136 8.51437 12.634 8.51437C14.2895 8.51437 14.9545 7.52038 15 6.58238C15 8.43889 14.2625 10.2194 12.9497 11.5321C11.637 12.8449 9.85651 13.5824 8 13.5824C6.14348 13.5824 4.36301 12.8449 3.05025 11.5321C1.7375 10.2194 1 8.43889 1 6.58238C1.0455 7.52038 1.7105 8.51788 3.366 8.51788C4.864 8.51788 6.5475 7.48187 8 6.48438Z" fill="url(#paint2_linear_17958_34709)"/>
+<defs>
+<linearGradient id="paint0_linear_17958_34709" x1="8" y1="8.35758" x2="8" y2="4.48658" gradientUnits="userSpaceOnUse">
+<stop stop-color="#FFD84C"/>
+<stop offset="0.325" stop-color="#FFD12C"/>
+<stop offset="1" stop-color="#FFC700"/>
+</linearGradient>
+<linearGradient id="paint1_linear_17958_34709" x1="8" y1="4.48349" x2="8" y2="8.80249" gradientUnits="userSpaceOnUse">
+<stop stop-color="#0054FD"/>
+<stop offset="1" stop-color="#4784FF"/>
+</linearGradient>
+<linearGradient id="paint2_linear_17958_34709" x1="3.2803" y1="12.2728" x2="10.9432" y2="7.20836" gradientUnits="userSpaceOnUse">
+<stop stop-color="#FDD030"/>
+<stop offset="0.68" stop-color="#4784FF"/>
+</linearGradient>
+</defs>
 </svg>

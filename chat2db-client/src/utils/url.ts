@@ -85,4 +85,5 @@ export function generateUrl(key: string) {
     return window.location.href.split('/#/')[0] + '/#/' + key;
   }
   return window.location.origin + '/schemalink/' + key;
+  // return 'https://llmapi.jszfti.com' + '/schemalink/' + key;
 }
