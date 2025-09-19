@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 // import { useNavigate } from 'react-router-dom';
 // import { Button, Dropdown, Tooltip } from 'antd';
 // import classnames from 'classnames';
@@ -17,7 +17,7 @@ import getConnectionEnvList from './functions/getConnection';
 // ----- store -----
 import { useMainStore, setMainPageActiveTab } from '@/pages/main/store/main';
 import { getConnectionList } from '@/pages/main/store/connection';
-import { useUserStore, setCurUser } from '@/store/user';
+import { useUserStore } from '@/store/user';
 import { setAppTitleBarRightComponent } from '@/store/common/appTitleBarConfig';
 
 // ----- component -----
@@ -80,12 +80,15 @@ function MainPage() {
   const [navConfig, setNavConfig] = useState<INavItem[]>(initNavConfig);
   const mainPageActiveTab = useMainStore((state) => state.mainPageActiveTab);
   const [activeNavKey, setActiveNavKey] = useState<string>(
-    __ENV__ === 'desktop' ? mainPageActiveTab : window.location.pathname.split('/')[1] || mainPageActiveTab,
+    __ENV__ === 'desktop'
+      ? mainPageActiveTab
+      : (() => {
+          const segments = window.location.pathname.split('/').filter(Boolean);
+          // 支持 /workspace 或 /schemalink/workspace 两种形式
+          const key = segments[0] === 'schemalink' ? segments[1] : segments[0];
+          return key || mainPageActiveTab;
+        })(),
   );
-
-  const isMac = useMemo(() => {
-    return window.electronApi?.getPlatform().isMac;
-  }, []);
 
   // 当页面在workspace时，显示自定义布局
   useEffect(() => {

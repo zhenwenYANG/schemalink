@@ -48,6 +48,27 @@ export default defineConfig({
           path: '/workspace',
           component: 'main',
         },
+        // 为本地开发环境增加 '/schemalink/*' 路由别名，便于直接访问
+        {
+          path: '/schemalink',
+          component: 'main',
+        },
+        {
+          path: '/schemalink/connections',
+          component: 'main',
+        },
+        {
+          path: '/schemalink/dashboard',
+          component: 'main',
+        },
+        {
+          path: '/schemalink/team',
+          component: 'main',
+        },
+        {
+          path: '/schemalink/workspace',
+          component: 'main',
+        },
         {
           path: '/',
           component: 'main',
