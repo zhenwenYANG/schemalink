@@ -88,19 +88,19 @@ function Setting(props: IProps) {
       body: <ProxySetting />,
       code: 'proxy',
     },
-    {
-      label: i18n('setting.nav.aboutUs'),
-      icon: '\ue65c',
-      rightSlot: updateDetectionData?.needUpdate && (
-        <div className={classnames(styles.rightSlot, styles.rightSlotAbout)}>
-          <Tooltip title={`发现新版本v${updateDetectionData?.version}`}>
-            <Iconfont code="&#xe69c;" />
-          </Tooltip>
-        </div>
-      ),
-      body: <About updateDetectionRef={updateDetectionRef as any} updateDetectionData={updateDetectionData} />,
-      code: 'about',
-    },
+    // {
+    //   label: i18n('setting.nav.aboutUs'),
+    //   icon: '\ue65c',
+    //   rightSlot: updateDetectionData?.needUpdate && (
+    //     <div className={classnames(styles.rightSlot, styles.rightSlotAbout)}>
+    //       <Tooltip title={`发现新版本v${updateDetectionData?.version}`}>
+    //         <Iconfont code="&#xe69c;" />
+    //       </Tooltip>
+    //     </div>
+    //   ),
+    //   body: <About updateDetectionRef={updateDetectionRef as any} updateDetectionData={updateDetectionData} />,
+    //   code: 'about',
+    // },
   ];
 
   return (
@@ -148,7 +148,7 @@ function Setting(props: IProps) {
                 >
                   <Iconfont className={styles.prefixIcon} code={t.icon} />
                   {t.label}
-                  {t.rightSlot}
+                  {/* {t.rightSlot} */}
                 </div>
               );
             })}

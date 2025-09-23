@@ -3,6 +3,7 @@ import { Modal, Form, Input, Table, Button, Space, message, Popconfirm, Select }
 import { PlusOutlined, EditOutlined, DeleteOutlined } from '@ant-design/icons';
 import aiDatasetService, { IAiDataset, ICreateAiDatasetRequest, IUpdateAiDatasetRequest } from '@/service/aiDataset';
 import sqlService from '@/service/sql';
+import connectionService from '@/service/connection';
 import i18n from '@/i18n';
 import styles from './index.less';
 
@@ -51,25 +52,66 @@ const AiDatasetManager: React.FC<IProps> = ({
     }
   };
 
-  // 加载表列表
+  // 加载表列表 - 获取所有数据库的表
   const loadTables = async () => {
-    if (!dataSourceId || !databaseName) return;
+    if (!dataSourceId) {
+      console.log('AiDatasetManager: No dataSourceId, skipping table loading');
+      return;
+    }
+    
+    console.log('AiDatasetManager: Loading tables with params:', { dataSourceId, databaseName, schemaName });
     
     try {
-      const result = await sqlService.getAllTableList({
-        dataSourceId,
-        databaseName,
-        schemaName,
-      });
-      if (result) {
-        const options = result.map(table => ({
-          value: table.name,
-          label: table.name,
-        }));
-        setTableOptions(options);
+      // 如果没有指定数据库，尝试获取所有数据库的表
+      if (!databaseName) {
+        console.log('AiDatasetManager: No specific database, loading all databases first');
+        // 先获取数据库列表
+        const databases = await connectionService.getDatabaseList({ dataSourceId });
+        console.log('AiDatasetManager: Found databases:', databases);
+        let allTables: { value: string; label: string }[] = [];
+        
+        // 遍历每个数据库获取表
+        for (const db of databases) {
+          try {
+            console.log(`AiDatasetManager: Loading tables from database: ${db.name}`);
+            const tables = await sqlService.getAllTableList({
+              dataSourceId,
+              databaseName: db.name,
+              schemaName: undefined,
+            });
+            console.log(`AiDatasetManager: Tables from ${db.name}:`, tables);
+            if (tables) {
+              const dbTables = tables.map(table => ({
+                value: `${table.name}`,
+                label: `${table.name}`,
+              }));
+              allTables = [...allTables, ...dbTables];
+            }
+          } catch (error) {
+            console.warn(`AiDatasetManager: Failed to load tables from database ${db.name}:`, error);
+          }
+        }
+        console.log('AiDatasetManager: All tables loaded:', allTables);
+        setTableOptions(allTables);
+      } else {
+        console.log('AiDatasetManager: Loading tables from specific database:', databaseName);
+        // 指定了数据库，只获取该数据库的表
+        const result = await sqlService.getAllTableList({
+          dataSourceId,
+          databaseName,
+          schemaName,
+        });
+        console.log('AiDatasetManager: Tables from specific database:', result);
+        if (result) {
+          const options = result.map(table => ({
+            value: table.name,
+            label: table.name,
+          }));
+          setTableOptions(options);
+        }
       }
     } catch (error) {
-      console.error('Failed to load tables:', error);
+      console.error('AiDatasetManager: Failed to load tables:', error);
     }
   };
 

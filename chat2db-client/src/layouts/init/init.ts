@@ -21,8 +21,8 @@ const init = () => {
 const initLang = () => {
   const lang = getLang();
   if (!lang) {
-    setLang(LangType.EN_US);
-    document.documentElement.setAttribute('lang', LangType.EN_US);
+    setLang(LangType.ZH_CN);
+    document.documentElement.setAttribute('lang', LangType.ZH_CN);
     const date = new Date('2030-12-30 12:30:00').toUTCString();
     document.cookie = `CHAT2DB.LOCALE=${lang};Expires=${date}`;
   }

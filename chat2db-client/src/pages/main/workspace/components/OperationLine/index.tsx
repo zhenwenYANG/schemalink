@@ -1,16 +1,21 @@
-import React, { memo, useMemo, useState } from 'react';
+import React, { memo, useState } from 'react';
 import i18n from '@/i18n';
 import styles from './index.less';
-import { Input } from 'antd';
+import { Input, Modal } from 'antd';
 
 // ----- constants -----
-import { DatabaseTypeCode } from '@/constants';
+// import { DatabaseTypeCode } from '@/constants';
 
 // ----- components -----
 import Iconfont from '@/components/Iconfont';
+import CreateConnection from '@/blocks/CreateConnection';
 
 // ----- store -----
-import { useWorkspaceStore } from '@/pages/main/workspace/store';
+// import { useWorkspaceStore } from '@/pages/main/workspace/store';
+import { getConnectionList } from '@/pages/main/store/connection';
+
+// ----- services -----
+import connectionService from '@/service/connection';
 
 interface IProps {
   searchValue: string;
@@ -19,52 +24,92 @@ interface IProps {
 }
 
 // 不支持创建数据库的数据库类型
-const notSupportCreateDatabaseType = [DatabaseTypeCode.H2];
+// const notSupportCreateDatabaseType = [DatabaseTypeCode.H2];
 
 // 不支持创建schema的数据库类型
-const notSupportCreateSchemaType = [DatabaseTypeCode.ORACLE];
+// const notSupportCreateSchemaType = [DatabaseTypeCode.ORACLE];
 
 const OperationLine = (props: IProps) => {
-  const [searchIng, setSearchIng] = useState<boolean>(false);
+  // const [searchIng, setSearchIng] = useState<boolean>(false);
   const { searchValue, setSearchValue, getTreeData } = props;
-  const { currentConnectionDetails, openCreateDatabaseModal } = useWorkspaceStore((state) => {
-    return {
-      currentConnectionDetails: state.currentConnectionDetails,
-      openCreateDatabaseModal: state.openCreateDatabaseModal,
-    };
-  });
+  const [showCreateConnectionModal, setShowCreateConnectionModal] = useState(false);
+  // const { currentConnectionDetails, openCreateDatabaseModal } = useWorkspaceStore((state) => {
+  //   return {
+  //     currentConnectionDetails: state.currentConnectionDetails,
+  //     openCreateDatabaseModal: state.openCreateDatabaseModal,
+  //   };
+  // });
 
-  const handelOpenCreateDatabaseModal = () => {
-    const type = currentConnectionDetails?.supportDatabase ? 'database' : 'schema';
+  // const handelOpenCreateDatabaseModal = () => {
+  //   const type = currentConnectionDetails?.supportDatabase ? 'database' : 'schema';
 
-    openCreateDatabaseModal?.({
-      type,
-      relyOnParams: {
-        databaseType: currentConnectionDetails!.type!,
-        dataSourceId: currentConnectionDetails!.id!,
-      },
-      executedCallback: () => {
-        getTreeData(true);
-      },
-    });
+  //   openCreateDatabaseModal?.({
+  //     type,
+  //     relyOnParams: {
+  //       databaseType: currentConnectionDetails!.type!,
+  //       dataSourceId: currentConnectionDetails!.id!,
+  //     },
+  //     executedCallback: () => {
+  //       getTreeData(true);
+  //     },
+  //   });
+  // };
+  // const handelOpenCreateDatabaseModal = () => {
+  //   const type = currentConnectionDetails?.supportDatabase ? 'database' : 'schema';
+
+  //   openCreateDatabaseModal?.({
+  //     type,
+  //     relyOnParams: {
+  //       databaseType: currentConnectionDetails!.type!,
+  //       dataSourceId: currentConnectionDetails!.id!,
+  //     },
+  //     executedCallback: () => {
+  //       getTreeData(true);
+  //     },
+  //   });
+  // };
+
+  // 打开新建数据源弹窗
+  const handleOpenCreateConnection = () => {
+    setShowCreateConnectionModal(true);
   };
 
-  const showCreate = useMemo(() => {
-    if (currentConnectionDetails?.supportDatabase) {
-      return !notSupportCreateDatabaseType.includes(currentConnectionDetails!.type!);
-    }
-    if (currentConnectionDetails?.supportSchema) {
-      return !notSupportCreateSchemaType.includes(currentConnectionDetails!.type!);
-    }
-  }, [currentConnectionDetails]);
+  // 创建连接的处理函数
+  const handleConnectionSubmit = async (data: any) => {
+    // 调用API保存连接
+    const newConnectionId = await connectionService.save({
+      ...data,
+    });
+    
+    // 刷新连接列表
+    await getConnectionList();
+    
+    // 关闭弹窗
+    setShowCreateConnectionModal(false);
+    
+    // 刷新树数据
+    getTreeData(true);
+    
+    return newConnectionId;
+  };
+
+  // const showCreate = useMemo(() => {
+  //   if (currentConnectionDetails?.supportDatabase) {
+  //     return !notSupportCreateDatabaseType.includes(currentConnectionDetails!.type!);
+  //   }
+  //   if (currentConnectionDetails?.supportSchema) {
+  //     return !notSupportCreateSchemaType.includes(currentConnectionDetails!.type!);
+  //   }
+  // }, [currentConnectionDetails]);
 
   return (
     <>
       <div className={styles.operationLine}>
         <div className={styles.operationLineLeft}>
-          {showCreate && (
+          {/* {showCreate && (
             <Iconfont onClick={handelOpenCreateDatabaseModal} code="&#xeb78;" box boxSize={20} size={15} />
-          )}
+          )} */}
+          <Iconfont onClick={handleOpenCreateConnection} code="&#xeb78;" box boxSize={20} size={15} />
           <Iconfont
             onClick={() => {
               getTreeData(true);
@@ -110,6 +155,21 @@ const OperationLine = (props: IProps) => {
         />
       </div>
       {/* )} */}
+
+      {/* 新建数据源弹窗 */}
+      <Modal
+        title="新建数据源"
+        open={showCreateConnectionModal}
+        onCancel={() => setShowCreateConnectionModal(false)}
+        width={800}
+        footer={null}
+        destroyOnClose
+      >
+        <CreateConnection
+          connectionDetail={null}
+          onSubmit={handleConnectionSubmit}
+        />
+      </Modal>
     </>
   );
 };

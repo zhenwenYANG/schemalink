@@ -2,7 +2,8 @@ import React, { memo, useEffect, useMemo, useState, createContext, useContext } 
 import styles from './index.less';
 import classnames from 'classnames';
 import Iconfont from '@/components/Iconfont';
-import { Tooltip, Dropdown } from 'antd';
+import { Tooltip, Dropdown, message, Modal, Form, Input, Select } from 'antd';
+import StarIcon from '@/assets/img/star.svg';
 import { ITreeNode } from '@/typings';
 import { TreeNodeType, databaseMap } from '@/constants';
 import { treeConfig, switchIcon, ITreeConfigItem } from './treeConfig';
@@ -14,12 +15,18 @@ import { useGetRightClickMenu } from './hooks/useGetRightClickMenu';
 import MenuLabel from '@/components/MenuLabel';
 import LoadingContent from '@/components/Loading/LoadingContent';
 import { cloneDeep } from 'lodash';
+import aiDatasetService, { IAiDataset, IUpdateAiDatasetRequest } from '@/service/aiDataset';
+import AiDatasetManager from '@/components/AiDatasetManager';
+import connectionService from '@/service/connection';
+import sqlService from '@/service/sql';
 // import { flushSync } from 'react-dom';
 
 interface IProps {
   className?: string;
   treeData: ITreeNode[] | null;
   searchValue: string;
+  // 数据集管理相关props
+  dataSourceId?: number;
 }
 
 interface TreeNodeIProps {
@@ -108,13 +115,17 @@ const itemHeight = 26; // 每个 item 的高度
 const paddingCount = 2;
 
 const Tree = (props: IProps) => {
-  const { className, treeData: outerTreeData, searchValue } = props;
+  const { className, treeData: outerTreeData, searchValue, dataSourceId } = props;
   const [treeData, setTreeData] = useState<ITreeNode[] | null>(null);
   const [smoothTreeData, setSmoothTreeData] = useState<ITreeNode[]>([]);
   const [searchTreeData, setSearchTreeData] = useState<ITreeNode[] | null>(null); // 搜索结果
   const [searchSmoothTreeData, setSearchSmoothTreeData] = useState<ITreeNode[] | null>(null); // 搜索结果 平级
 
   const [scrollTop, setScrollTop] = useState(0); // 滚动位置 // 继续需要渲染的 item 索引有哪些
+
+  // 数据集管理相关状态
+  const [datasets, setDatasets] = useState<IAiDataset[]>([]);
+  const [showDatasetManager, setShowDatasetManager] = useState(false);
 
   const startIdx = useMemo(() => {
     let _startIdx = Math.floor(scrollTop / itemHeight);
@@ -139,12 +150,45 @@ const Tree = (props: IProps) => {
   useEffect(() => {
     if (treeData) {
       const result: ITreeNode[] = [];
-      smoothTree(treeData, result);
+      // 添加AI数据集节点到树数据中
+      const treeWithDatasets = [...treeData];
+      
+      // 如果有数据源ID，添加AI数据集节点
+      if (dataSourceId) {
+        const datasetChildren = datasets.length > 0 ? datasets.map(dataset => ({
+          uuid: `dataset-${dataset.id}`,
+          key: `dataset-${dataset.id}`,
+          name: dataset.name,
+          treeNodeType: 'AI_DATASET' as any,
+          isLeaf: true,
+          children: null,
+          extraParams: {
+            datasetId: dataset.id,
+            dataset: dataset,
+          } as any
+        })) : null;
+
+        const datasetNode: ITreeNode = {
+          uuid: `ai-datasets-${dataSourceId}`,
+          key: `ai-datasets-${dataSourceId}`,
+          name: `AI数据集 (${datasets.length})`,
+          treeNodeType: 'AI_DATASETS' as any,
+          isLeaf: datasets.length === 0,
+          children: datasetChildren,
+          extraParams: {
+            dataSourceId,
+            datasets,
+          } as any
+        };
+        treeWithDatasets.push(datasetNode);
+      }
+      
+      smoothTree(treeWithDatasets, result);
       setSmoothTreeData(result);
     } else {
       setSmoothTreeData([]);
     }
-  }, [treeData]);
+  }, [treeData, datasets, dataSourceId]);
 
   // 搜索结果转平级
   useEffect(() => {
@@ -174,6 +218,147 @@ const Tree = (props: IProps) => {
     }
   }, [searchValue]);
 
+  // 加载数据集列表
+  const loadDatasets = async () => {
+    if (!dataSourceId) return;
+    
+    try {
+      const result = await aiDatasetService.queryAiDatasetList({
+        dataSourceId,
+        // 不传递databaseName和schemaName，因为AI数据集是跟整个数据源相关的
+      });
+      if (Array.isArray(result)) {
+        setDatasets(result);
+      } else {
+        setDatasets([]);
+      }
+    } catch (error) {
+      console.error('Failed to load datasets:', error);
+      setDatasets([]);
+    }
+  };
+
+  useEffect(() => {
+    loadDatasets();
+  }, [dataSourceId]); // 只依赖dataSourceId，不依赖具体的数据库和schema
+
+  // 添加事件监听器处理AI数据集操作
+  useEffect(() => {
+    const handleShowDatasetManager = () => {
+      setShowDatasetManager(true);
+    };
+
+    const handleEditDataset = async (event: any) => {
+      const dataset = event.detail;
+      try {
+        const detail = await aiDatasetService.getAiDataset({ id: dataset.id });
+        setEditingDataset(detail);
+        
+        // 加载表选项
+        await loadTableOptionsForEdit();
+        
+        // 设置表单值
+        editForm.setFieldsValue({
+          name: detail.name,
+          description: detail.description,
+          tableNames: detail.tableNames || [],
+        });
+        
+        setShowEditModal(true);
+      } catch (error) {
+        message.error('获取数据集详情失败');
+      }
+    };
+
+    const handleDeleteDataset = async (event: any) => {
+      const dataset = event.detail;
+      try {
+        await aiDatasetService.deleteAiDataset({ id: dataset.id });
+        message.success('数据集删除成功');
+        loadDatasets();
+      } catch (error) {
+        message.error('数据集删除失败');
+      }
+    };
+
+    window.addEventListener('showDatasetManager', handleShowDatasetManager);
+    window.addEventListener('editDataset', handleEditDataset);
+    window.addEventListener('deleteDataset', handleDeleteDataset);
+
+    return () => {
+      window.removeEventListener('showDatasetManager', handleShowDatasetManager);
+      window.removeEventListener('editDataset', handleEditDataset);
+      window.removeEventListener('deleteDataset', handleDeleteDataset);
+    };
+  }, []);
+
+  // 编辑数据集相关状态
+  const [editingDataset, setEditingDataset] = useState<IAiDataset | null>(null);
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [editForm] = Form.useForm();
+  const [tableOptions, setTableOptions] = useState<{ value: string; label: string }[]>([]);
+
+  const handleDatasetCreated = () => {
+    loadDatasets();
+    setShowDatasetManager(false);
+  };
+
+  // 加载编辑时的表选项
+  const loadTableOptionsForEdit = async () => {
+    if (!dataSourceId) return;
+    
+    try {
+      const databases = await connectionService.getDatabaseList({ dataSourceId });
+      let allTables: { value: string; label: string }[] = [];
+      
+      for (const db of databases) {
+        try {
+          const tables = await sqlService.getAllTableList({
+            dataSourceId,
+            databaseName: db.name,
+            schemaName: undefined,
+          });
+          if (tables) {
+            const dbTables = tables.map(table => ({
+              value: table.name,
+              label: table.name,
+            }));
+            allTables = [...allTables, ...dbTables];
+          }
+        } catch (error) {
+          console.warn(`Failed to load tables from database ${db.name}:`, error);
+        }
+      }
+      setTableOptions(allTables);
+    } catch (error) {
+      console.error('Failed to load table options:', error);
+    }
+  };
+
+  // 处理编辑数据集提交
+  const handleEditSubmit = async (values: any) => {
+    if (!editingDataset) return;
+    
+    try {
+      const updateRequest: IUpdateAiDatasetRequest = {
+        id: editingDataset.id!,
+        name: values.name,
+        description: values.description,
+        tableNames: values.tableNames,
+      };
+      
+      await aiDatasetService.updateAiDataset(updateRequest);
+      message.success('数据集更新成功');
+      
+      setShowEditModal(false);
+      setEditingDataset(null);
+      editForm.resetFields();
+      loadDatasets();
+    } catch (error) {
+      message.error('数据集更新失败');
+    }
+  };
+
   return (
     <LoadingContent isLoading={!treeData} className={classnames(className)}>
       <Context.Provider
@@ -184,20 +369,84 @@ const Tree = (props: IProps) => {
           setSearchTreeData
         }}
       >
-        <div
-          className={classnames(styles.scrollBox)}
-          onScroll={(e: any) => {
-            setScrollTop(e.target.scrollTop);
-          }}
-        >
+        <div className={styles.treeContainer}>
           <div
-            className={styles.treeListHolder}
-            style={{ '--tree-node-count': (searchSmoothTreeData || smoothTreeData)?.length } as any}
+            className={classnames(styles.scrollBox)}
+            onScroll={(e: any) => {
+              setScrollTop(e.target.scrollTop);
+            }}
           >
-            <div style={{ height: top }} />
-            {treeNodes}
+            <div
+              className={styles.treeListHolder}
+              style={{ '--tree-node-count': (searchSmoothTreeData || smoothTreeData)?.length } as any}
+            >
+              <div style={{ height: top }} />
+              {treeNodes}
+            </div>
           </div>
+          
         </div>
+
+        <AiDatasetManager
+          visible={showDatasetManager}
+          onCancel={() => setShowDatasetManager(false)}
+          dataSourceId={dataSourceId}
+          databaseName={undefined}
+          schemaName={undefined}
+          onDatasetCreated={handleDatasetCreated}
+        />
+
+        {/* 编辑数据集弹窗 */}
+        <Modal
+          title="编辑数据集"
+          open={showEditModal}
+          onCancel={() => {
+            setShowEditModal(false);
+            setEditingDataset(null);
+            editForm.resetFields();
+          }}
+          onOk={() => editForm.submit()}
+          okText="保存"
+          cancelText="取消"
+          destroyOnClose
+        >
+          <Form
+            form={editForm}
+            layout="vertical"
+            onFinish={handleEditSubmit}
+          >
+            <Form.Item
+              name="name"
+              label="数据集名称"
+              rules={[{ required: true, message: '请输入数据集名称' }]}
+            >
+              <Input placeholder="请输入数据集名称" />
+            </Form.Item>
+            
+            <Form.Item
+              name="description"
+              label="描述"
+            >
+              <Input.TextArea rows={3} placeholder="请输入数据集描述" />
+            </Form.Item>
+            
+            <Form.Item
+              name="tableNames"
+              label="选择表"
+              rules={[{ required: true, message: '请至少选择一张表' }]}
+            >
+              <Select
+                mode="multiple"
+                placeholder="请选择要包含在数据集中的表"
+                options={tableOptions}
+                showSearch
+                filterOption={(input, option) =>
+                  (option?.label ?? '').toLowerCase().includes(input.toLowerCase())
+                }
+              />
+            </Form.Item>
+          </Form>
+        </Modal>
       </Context.Provider>
     </LoadingContent>
   );
@@ -212,6 +461,9 @@ const TreeNode = memo((props: TreeNodeIProps) => {
   // 加载数据
   function loadData(_props?: { refresh: boolean; pageNo: number; treeNodeData?: ITreeNode }) {
     const _treeNodeData = _props?.treeNodeData || props.data;
+    
+    // AI数据集节点不需要特殊处理，使用标准的树展开逻辑
+    
     const treeNodeConfig: ITreeConfigItem = treeConfig[_treeNodeData.pretendNodeType || _treeNodeData.treeNodeType];
     setIsLoading(true);
     if (_props?.pageNo === 1 || !_props?.pageNo) {
@@ -283,7 +535,8 @@ const TreeNode = memo((props: TreeNodeIProps) => {
           data.map((item: any) => {
             item.parentNode = result;
           });
-          result.children = [...(result.children || []), ...(data || [])];
+          // 对于展开操作，直接设置children而不是追加
+          result.children = data;
         } else {
           result.children = null;
         }
@@ -309,7 +562,7 @@ const TreeNode = memo((props: TreeNodeIProps) => {
         insertData(searchTreeData!, treeNodeData.uuid!, null,[searchTreeData, setSearchTreeData]);
       }
     } else {
-      loadData();
+      loadData({ refresh: false, pageNo: 1, treeNodeData });
     }
   };
 
@@ -317,6 +570,10 @@ const TreeNode = memo((props: TreeNodeIProps) => {
   const recognizeIcon = (treeNodeType: TreeNodeType) => {
     if (treeNodeType === TreeNodeType.DATA_SOURCE) {
       return databaseMap[treeNodeData.extraParams!.databaseType!]?.icon;
+    } else if ((treeNodeType as string) === 'AI_DATASETS') {
+      return 'STAR_SVG'; // 外层AI数据集根节点使用star图标
+    } else if ((treeNodeType as string) === 'AI_DATASET') {
+      return '\ue63e'; // 内层具体数据集使用表图标
     } else {
       return (
         switchIcon[treeNodeType]?.[treeNodeData.children ? 'unfoldIcon' : 'icon'] || switchIcon[treeNodeType]?.icon
@@ -363,16 +620,69 @@ const TreeNode = memo((props: TreeNodeIProps) => {
       treeNodeData.treeNodeType === TreeNodeType.SEQUENCE ||
       treeNodeData.treeNodeType === TreeNodeType.TRIGGER
     ) {
-      rightClickMenu.find((item) => item.doubleClickTrigger)?.onClick(treeNodeData);
+      rightClickMenu.find((item) => (item as any).doubleClickTrigger)?.onClick(treeNodeData);
     } else {
       handleClick();
     }
   };
 
-  const rightClickMenu = useGetRightClickMenu({
-    treeNodeData,
-    loadData,
-  });
+  // 处理AI数据集节点的右键菜单
+  const getAIDatasetRightClickMenu = () => {
+    if (treeNodeData.treeNodeType === 'AI_DATASETS' as any) {
+      // AI数据集根节点右键菜单
+      return [
+        {
+          key: 'manage',
+          labelProps: {
+            icon: '\ue630',
+            label: '管理数据集',
+          },
+          onClick: () => {
+            // 触发显示数据集管理弹窗
+            const event = new CustomEvent('showDatasetManager');
+            window.dispatchEvent(event);
+          },
+        },
+      ];
+    } else if (treeNodeData.treeNodeType === 'AI_DATASET' as any) {
+      // 单个数据集节点右键菜单
+      const dataset = (treeNodeData.extraParams as any)?.dataset;
+      return [
+        {
+          key: 'edit',
+          labelProps: {
+            icon: '\ue602', // 编辑图标，参考数据表右键菜单
+            label: '编辑',
+          },
+          onClick: () => {
+            // 触发编辑数据集
+            const event = new CustomEvent('editDataset', { detail: dataset });
+            window.dispatchEvent(event);
+          },
+        },
+        {
+          key: 'delete',
+          labelProps: {
+            icon: '\ue6a7', // 删除图标，参考数据表右键菜单
+            label: '删除',
+          },
+          onClick: () => {
+            // 触发删除数据集
+            const event = new CustomEvent('deleteDataset', { detail: dataset });
+            window.dispatchEvent(event);
+          },
+        },
+      ];
+    }
+    return [];
+  };
+
+  const rightClickMenu = (treeNodeData.treeNodeType as string) === 'AI_DATASETS' || (treeNodeData.treeNodeType as string) === 'AI_DATASET' 
+    ? getAIDatasetRightClickMenu()
+    : useGetRightClickMenu({
+        treeNodeData,
+        loadData,
+      });
 
   const treeNodeDom = useMemo(() => {
     const dropdownsItems: any = rightClickMenu.map((item) => {
@@ -425,7 +735,11 @@ const TreeNode = memo((props: TreeNodeIProps) => {
               )}
               <div className={styles.dblclickArea}>
                 <div className={styles.typeIcon}>
-                  <Iconfont code={recognizeIcon(treeNodeData.treeNodeType)!} />
+                  {recognizeIcon(treeNodeData.treeNodeType) === 'STAR_SVG' ? (
+                    <img src={StarIcon} alt="AI Dataset" style={{ width: 14, height: 14 }} />
+                  ) : (
+                    <Iconfont code={recognizeIcon(treeNodeData.treeNodeType)!} />
+                  )}
                 </div>
                 <div className={styles.contentText}>
                   <div className={styles.name} dangerouslySetInnerHTML={{ __html: treeNodeData.name }} />
@@ -446,5 +760,6 @@ const TreeNode = memo((props: TreeNodeIProps) => {
 
   return treeNodeDom;
 });
+
 
 export default memo(Tree);

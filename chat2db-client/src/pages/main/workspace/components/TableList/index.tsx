@@ -57,7 +57,12 @@ export default memo<IProps>((props) => {
   return (
     <div className={classnames(styles.treeContainer, className)}>
       <OperationLine getTreeData={getTreeData} searchValue={searchValue} setSearchValue={setSearchValue} />
-      <Tree className={styles.treeBox} searchValue={searchValue} treeData={treeData} />
+      <Tree 
+        className={styles.treeBox} 
+        searchValue={searchValue} 
+        treeData={treeData}
+        dataSourceId={currentConnectionDetails?.id}
+      />
     </div>
   );
 });
