@@ -320,8 +320,8 @@ const Tree = (props: IProps) => {
           });
           if (tables) {
             const dbTables = tables.map(table => ({
-              value: table.name,
-              label: table.name,
+              value: db.name + '.' + table.name,
+              label: db.name + '.' + table.name,
             }));
             allTables = [...allTables, ...dbTables];
           }
