@@ -9,6 +9,7 @@ import ai.chat2db.server.domain.api.service.ConfigService;
 import ai.chat2db.server.domain.api.service.DataSourceService;
 import ai.chat2db.server.domain.api.service.CustomCommentService;
 import ai.chat2db.server.domain.api.service.TableService;
+import ai.chat2db.server.domain.api.service.AiDatasetService;
 import ai.chat2db.server.tools.base.enums.WhiteListTypeEnum;
 import ai.chat2db.server.tools.base.wrapper.result.DataResult;
 import ai.chat2db.server.tools.common.exception.ParamBusinessException;
@@ -105,6 +106,9 @@ public class ChatController {
 
     @Autowired
     private DataSourceService dataSourceService;
+
+    @Autowired
+    private AiDatasetService aiDatasetService;
 
     @Value("${chatgpt.context.length}")
     private Integer contextLength;
@@ -705,18 +709,45 @@ public class ChatController {
         String dataSourceType = queryDatabaseType(queryRequest);
         String properties = "";
         boolean hasCrossDatabaseTables = false;
+        List<String> finalTableNames = null;
         
-        if (CollectionUtils.isNotEmpty(queryRequest.getTableNames())) {
-            // 有指定表名（可能是数据集模式或手动选表模式）
+        // 优先使用数据集，如果传了数据集ID，即使也传了表名，也只用数据集
+        if (queryRequest.getDatasetId() != null) {
+            // 使用数据集模式：根据数据集ID查询绑定的表名
+            log.info("ChatController: Using dataset mode with datasetId: {}", queryRequest.getDatasetId());
+            try {
+                var datasetResult = aiDatasetService.findById(queryRequest.getDatasetId());
+                if (datasetResult.success() && datasetResult.getData() != null) {
+                    finalTableNames = datasetResult.getData().getTableNames();
+                    log.info("ChatController: Found {} tables from dataset: {}", 
+                        finalTableNames != null ? finalTableNames.size() : 0, finalTableNames);
+                } else {
+                    log.warn("ChatController: Dataset not found for ID: {}, falling back to manual table selection", 
+                        queryRequest.getDatasetId());
+                    finalTableNames = queryRequest.getTableNames();
+                }
+            } catch (Exception e) {
+                log.error("ChatController: Error querying dataset {}, falling back to manual table selection: {}", 
+                    queryRequest.getDatasetId(), e.getMessage());
+                finalTableNames = queryRequest.getTableNames();
+            }
+        } else {
+            // 使用手动选择的表名
+            finalTableNames = queryRequest.getTableNames();
+            log.info("ChatController: Using manual table selection mode");
+        }
+        
+        if (CollectionUtils.isNotEmpty(finalTableNames)) {
+            // 有指定表名（数据集模式或手动选表模式）
             TableQueryParam queryParam = chatConverter.chat2tableQuery(queryRequest);
-            log.info("ChatController: Building table columns for specified tables: {}", queryRequest.getTableNames());
+            log.info("ChatController: Building table columns for final tables: {}", finalTableNames);
             
             // 检测是否有跨库表（表名包含"."的情况）
-            hasCrossDatabaseTables = queryRequest.getTableNames().stream()
+            hasCrossDatabaseTables = finalTableNames.stream()
                 .anyMatch(tableName -> tableName.contains("."));
             log.info("ChatController: Has cross-database tables: {}", hasCrossDatabaseTables);
             
-            properties = buildTableColumn(queryParam, queryRequest.getTableNames());
+            properties = buildTableColumn(queryParam, finalTableNames);
         } else {
             // 没有指定表名，使用数据库Schema映射
             log.info("ChatController: No specific tables, using database schema mapping");

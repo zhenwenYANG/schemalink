@@ -98,6 +98,7 @@ function ConsoleEditor(props: IProps, ref: ForwardedRef<IConsoleRef>) {
   const [tableNameList, setTableNameList] = useState<string[]>([]);
   const [syncTableModel, setSyncTableModel] = useState<number>(0);
   const [isDatasetMode, setIsDatasetMode] = useState<boolean>(false);
+  const [selectedDatasetId, setSelectedDatasetId] = useState<number | undefined>();
   const [isLoading, setIsLoading] = useState(false);
   const [aiContent, setAiContent] = useState('');
   const [isAiDrawerOpen, setIsAiDrawerOpen] = useState(false);
@@ -223,6 +224,7 @@ function ConsoleEditor(props: IProps, ref: ForwardedRef<IConsoleRef>) {
       databaseName: isDatasetMode ? null : databaseName,
       schemaName: isDatasetMode ? null : schemaName,
       tableNames: selectedTables?.length ? selectedTables.join(',') : null,
+      datasetId: selectedDatasetId,
       ext,
     });
     
@@ -424,6 +426,10 @@ function ConsoleEditor(props: IProps, ref: ForwardedRef<IConsoleRef>) {
               onSelectionModeChange={(mode: any, isDatasetModeActive: boolean) => {
                 console.log('ConsoleEditor: Selection mode changed:', mode, 'Dataset mode:', isDatasetModeActive);
                 setIsDatasetMode(isDatasetModeActive);
+              }}
+              onDatasetChange={(datasetId?: number) => {
+                console.log('ConsoleEditor: Dataset changed:', datasetId);
+                setSelectedDatasetId(datasetId);
               }}
               syncTableModel={syncTableModel}
               onSelectTableSyncModel={(model: number) => {

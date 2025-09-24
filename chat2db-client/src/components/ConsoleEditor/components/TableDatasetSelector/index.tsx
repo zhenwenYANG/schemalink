@@ -19,6 +19,7 @@ interface IProps {
   schemaName?: string;
   onSelectTables?: (tables: string[]) => void;
   onSelectionModeChange?: (mode: SelectionType, isDatasetMode: boolean) => void;
+  onDatasetChange?: (datasetId?: number) => void;
 }
 
 const TableDatasetSelector: React.FC<IProps> = ({
@@ -29,6 +30,7 @@ const TableDatasetSelector: React.FC<IProps> = ({
   schemaName,
   onSelectTables,
   onSelectionModeChange,
+  onDatasetChange,
 }) => {
   const [selectionType, setSelectionType] = useState<SelectionType>(SelectionType.TABLES);
   const [datasets, setDatasets] = useState<IAiDataset[]>([]);
@@ -86,6 +88,9 @@ const TableDatasetSelector: React.FC<IProps> = ({
         
         // 通知父组件进入数据集模式
         onSelectionModeChange?.(SelectionType.DATASET, true);
+        
+        // 通知父组件选中的数据集ID
+        onDatasetChange?.(datasetId);
       }
     } catch (error) {
       console.error('TableDatasetSelector: Failed to get dataset tables:', error);
@@ -103,10 +108,16 @@ const TableDatasetSelector: React.FC<IProps> = ({
       
       // 通知父组件进入手动选表模式
       onSelectionModeChange?.(SelectionType.TABLES, false);
+      
+      // 清除数据集ID
+      onDatasetChange?.(undefined);
     } else {
       // 切换到数据集模式：清空所有表选择，等待用户选择数据集
       onSelectTables?.([]);
       setSelectedDatasetId(undefined);
+      
+      // 清除数据集ID
+      onDatasetChange?.(undefined);
       console.log('TableDatasetSelector: Switched to dataset selection mode, cleared all tables');
       
       // 通知父组件进入数据集模式（暂时的，等选择具体数据集后再确认）

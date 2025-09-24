@@ -34,6 +34,11 @@ public class ChatQueryRequest extends DataSourceBaseRequest {
     private List<String> tableNames;
 
     /**
+     * dataset id for table association
+     */
+    private Long datasetId;
+
+    /**
      * Target SQL data type
      * @see ai.chat2db.server.domain.support.enums.DbTypeEnum
      */
