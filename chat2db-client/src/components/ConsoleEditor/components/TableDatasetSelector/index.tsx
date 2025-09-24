@@ -18,6 +18,7 @@ interface IProps {
   databaseName?: string;
   schemaName?: string;
   onSelectTables?: (tables: string[]) => void;
+  onSelectionModeChange?: (mode: SelectionType, isDatasetMode: boolean) => void;
 }
 
 const TableDatasetSelector: React.FC<IProps> = ({
@@ -27,6 +28,7 @@ const TableDatasetSelector: React.FC<IProps> = ({
   databaseName,
   schemaName,
   onSelectTables,
+  onSelectionModeChange,
 }) => {
   const [selectionType, setSelectionType] = useState<SelectionType>(SelectionType.TABLES);
   const [datasets, setDatasets] = useState<IAiDataset[]>([]);
@@ -37,35 +39,56 @@ const TableDatasetSelector: React.FC<IProps> = ({
   const loadDatasets = async () => {
     if (!dataSourceId) return;
     
+    // 直接只按数据源过滤，显示该数据源下的所有数据集
+    const queryParams = { dataSourceId };
+      
+    console.log('TableDatasetSelector: Loading ALL datasets for dataSource:', dataSourceId);
+    
     try {
-      const result = await aiDatasetService.queryAiDatasetList({
-        dataSourceId,
-        databaseName,
-        schemaName,
-      });
+      const result = await aiDatasetService.queryAiDatasetList(queryParams);
+      
+      console.log('TableDatasetSelector: Datasets loaded result:', result);
+      console.log('TableDatasetSelector: Number of datasets found:', Array.isArray(result) ? result.length : 0);
+      
       if (Array.isArray(result)) {
         setDatasets(result);
+        result.forEach((dataset, index) => {
+          console.log(`TableDatasetSelector: Dataset ${index + 1}:`, {
+            id: dataset.id,
+            name: dataset.name,
+            dataSourceId: dataset.dataSourceId,
+            databaseName: dataset.databaseName,
+            schemaName: dataset.schemaName,
+          });
+        });
       }
     } catch (error) {
-      console.error('Failed to load datasets:', error);
+      console.error('TableDatasetSelector: Failed to load datasets:', error);
     }
   };
 
   useEffect(() => {
     loadDatasets();
-  }, [dataSourceId, databaseName, schemaName]);
+  }, [dataSourceId]); // 只依赖dataSourceId，忽略数据库和Schema的变化
 
   // 选择数据集时获取对应的表列表
   const handleDatasetChange = async (datasetId: number) => {
     setSelectedDatasetId(datasetId);
     
     try {
+      // 获取数据集表列表（可能是跨库的）
       const tables = await aiDatasetService.getDatasetTables({ datasetId });
+      console.log('TableDatasetSelector: Dataset tables (may cross databases):', tables);
+      
       if (Array.isArray(tables)) {
         onSelectTables?.(tables);
+        console.log('TableDatasetSelector: Set selected dataset tables for AI chat:', tables);
+        
+        // 通知父组件进入数据集模式
+        onSelectionModeChange?.(SelectionType.DATASET, true);
       }
     } catch (error) {
-      console.error('Failed to get dataset tables:', error);
+      console.error('TableDatasetSelector: Failed to get dataset tables:', error);
     }
   };
 
@@ -74,20 +97,34 @@ const TableDatasetSelector: React.FC<IProps> = ({
     setSelectionType(type);
     
     if (type === SelectionType.TABLES) {
+      // 切换到手动选表模式：清除数据集选择，保留当前表选择，恢复数据库选择功能
       setSelectedDatasetId(undefined);
-      // 保持当前选择的表
+      console.log('TableDatasetSelector: Switched to manual table selection mode');
+      
+      // 通知父组件进入手动选表模式
+      onSelectionModeChange?.(SelectionType.TABLES, false);
     } else {
-      // 清空表选择
+      // 切换到数据集模式：清空所有表选择，等待用户选择数据集
       onSelectTables?.([]);
       setSelectedDatasetId(undefined);
+      console.log('TableDatasetSelector: Switched to dataset selection mode, cleared all tables');
+      
+      // 通知父组件进入数据集模式（暂时的，等选择具体数据集后再确认）
+      onSelectionModeChange?.(SelectionType.DATASET, false);
     }
   };
 
   const tableOptions = (tables || []).map((t) => ({ value: t, label: t }));
-  const datasetOptions = datasets.map(dataset => ({
-    value: dataset.id!,
-    label: `${dataset.name} (${dataset.tableCount || 0}张表)`,
-  }));
+  const datasetOptions = datasets.map(dataset => {
+    // 在标签中包含数据库信息，便于区分
+    const locationInfo = dataset.databaseName 
+      ? ` [${dataset.databaseName}${dataset.schemaName ? '.' + dataset.schemaName : ''}]`
+      : '';
+    return {
+      value: dataset.id!,
+      label: `${dataset.name}${locationInfo} (${dataset.tableCount || 0}张表)`,
+    };
+  });
 
   const handleDatasetCreated = (dataset: IAiDataset) => {
     loadDatasets();
@@ -147,6 +184,12 @@ const TableDatasetSelector: React.FC<IProps> = ({
               placeholder="请选择AI数据集"
               value={selectedDatasetId}
               onChange={handleDatasetChange}
+              onDropdownVisibleChange={(open) => {
+                if (open) {
+                  // 每次打开下拉框时重新加载数据集列表
+                  loadDatasets();
+                }
+              }}
               style={{ flex: 1 }}
               filterOption={(input, option) =>
                 (option?.label ?? '').toLowerCase().includes(input.toLowerCase())

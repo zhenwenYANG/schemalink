@@ -50,6 +50,12 @@ public class AiDatasetTableDO implements Serializable {
     private String tableName;
 
     /**
+     * 所属数据库名称
+     */
+    @com.baomidou.mybatisplus.annotation.TableField("database_name")
+    private String databaseName;
+
+    /**
      * 用户ID
      */
     private Long userId;

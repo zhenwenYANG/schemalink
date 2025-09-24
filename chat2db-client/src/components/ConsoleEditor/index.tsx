@@ -97,6 +97,7 @@ function ConsoleEditor(props: IProps, ref: ForwardedRef<IConsoleRef>) {
   const [selectedTables, setSelectedTables] = useState<string[]>([]);
   const [tableNameList, setTableNameList] = useState<string[]>([]);
   const [syncTableModel, setSyncTableModel] = useState<number>(0);
+  const [isDatasetMode, setIsDatasetMode] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState(false);
   const [aiContent, setAiContent] = useState('');
   const [isAiDrawerOpen, setIsAiDrawerOpen] = useState(false);
@@ -206,15 +207,30 @@ function ConsoleEditor(props: IProps, ref: ForwardedRef<IConsoleRef>) {
       setIsAiDrawerLoading(true);
     }
 
+    console.log('ConsoleEditor: AI Chat - Selected tables for query:', selectedTables);
+    console.log('ConsoleEditor: AI Chat - Current bound info:', { dataSourceId, databaseName, schemaName });
+    console.log('ConsoleEditor: AI Chat - Is dataset mode:', isDatasetMode);
+    
+    // 检查是否有跨库表
+    const hasCrossDbTables = selectedTables?.some(table => table.includes('.')) || false;
+    console.log('ConsoleEditor: AI Chat - Has cross-database tables:', hasCrossDbTables);
+    
     const params = formatParams({
       message: content,
       promptType,
       dataSourceId,
-      databaseName,
-      schemaName,
+      // 数据集模式下不传递databaseName，因为表名已包含库名前缀
+      databaseName: isDatasetMode ? null : databaseName,
+      schemaName: isDatasetMode ? null : schemaName,
       tableNames: selectedTables?.length ? selectedTables.join(',') : null,
       ext,
     });
+    
+    console.log('ConsoleEditor: AI Chat - Request params (mode-aware):', params);
+    
+    if (hasCrossDbTables) {
+      console.log('ConsoleEditor: AI Chat - Cross-database mode: AI should generate SQL with full table names (database.table)');
+    }
 
     const handleMessage = (_message: string) => {
       setIsLoading(false);
@@ -405,6 +421,10 @@ function ConsoleEditor(props: IProps, ref: ForwardedRef<IConsoleRef>) {
               onSelectTables={(tables: string[]) => {
                 setSelectedTables(tables);
               }}
+              onSelectionModeChange={(mode: any, isDatasetModeActive: boolean) => {
+                console.log('ConsoleEditor: Selection mode changed:', mode, 'Dataset mode:', isDatasetModeActive);
+                setIsDatasetMode(isDatasetModeActive);
+              }}
               syncTableModel={syncTableModel}
               onSelectTableSyncModel={(model: number) => {
                 setSyncTableModel(model);
@@ -425,7 +445,6 @@ function ConsoleEditor(props: IProps, ref: ForwardedRef<IConsoleRef>) {
             addAction={addAction}
             options={props.editorOptions}
             shortcutKey={registerShortcutKey}
-            isActive={isActive}
           />
           <Drawer
             open={isAiDrawerOpen}

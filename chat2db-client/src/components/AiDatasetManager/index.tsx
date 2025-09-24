@@ -4,6 +4,7 @@ import { PlusOutlined, EditOutlined, DeleteOutlined } from '@ant-design/icons';
 import aiDatasetService, { IAiDataset, ICreateAiDatasetRequest, IUpdateAiDatasetRequest } from '@/service/aiDataset';
 import sqlService from '@/service/sql';
 import connectionService from '@/service/connection';
+import { buildTableLabel } from '@/utils/table';
 import i18n from '@/i18n';
 import styles from './index.less';
 
@@ -35,6 +36,12 @@ const AiDatasetManager: React.FC<IProps> = ({
   const loadDatasets = async () => {
     if (!dataSourceId) return;
     
+    console.log('AiDatasetManager: Loading datasets with params:', {
+      dataSourceId,
+      databaseName,
+      schemaName,
+    });
+    
     try {
       setLoading(true);
       const result = await aiDatasetService.queryAiDatasetList({
@@ -42,11 +49,14 @@ const AiDatasetManager: React.FC<IProps> = ({
         databaseName,
         schemaName,
       });
+      console.log('AiDatasetManager: Datasets loaded result:', result);
+      console.log('AiDatasetManager: Number of datasets found:', Array.isArray(result) ? result.length : 0);
+      
       if (Array.isArray(result)) {
         setDatasets(result);
       }
     } catch (error) {
-      console.error('Failed to load datasets:', error);
+      console.error('AiDatasetManager: Failed to load datasets:', error);
     } finally {
       setLoading(false);
     }
@@ -62,54 +72,42 @@ const AiDatasetManager: React.FC<IProps> = ({
     console.log('AiDatasetManager: Loading tables with params:', { dataSourceId, databaseName, schemaName });
     
     try {
-      // 如果没有指定数据库，尝试获取所有数据库的表
-      if (!databaseName) {
-        console.log('AiDatasetManager: No specific database, loading all databases first');
-        // 先获取数据库列表
-        const databases = await connectionService.getDatabaseList({ dataSourceId });
-        console.log('AiDatasetManager: Found databases:', databases);
-        let allTables: { value: string; label: string }[] = [];
-        
-        // 遍历每个数据库获取表
-        for (const db of databases) {
-          try {
-            console.log(`AiDatasetManager: Loading tables from database: ${db.name}`);
-            const tables = await sqlService.getAllTableList({
-              dataSourceId,
-              databaseName: db.name,
-              schemaName: undefined,
+      // 统一加载所有数据库的表，确保都带库名前缀
+      console.log('AiDatasetManager: Loading all databases and tables');
+      const databases = await connectionService.getDatabaseList({ dataSourceId });
+      console.log('AiDatasetManager: Found databases:', databases);
+      let allTables: { value: string; label: string }[] = [];
+      
+      // 遍历每个数据库获取表
+      for (const db of databases) {
+        try {
+          console.log(`AiDatasetManager: Loading tables from database: ${db.name}`);
+          const tables = await sqlService.getAllTableList({
+            dataSourceId,
+            databaseName: db.name,
+            schemaName: undefined,
+          });
+          console.log(`AiDatasetManager: Tables from ${db.name}:`, tables);
+          if (tables) {
+            const dbTables = tables.map(table => {
+              const fullName = buildTableLabel(db.name, table.name);
+              console.log(`Building table option: ${table.name} -> ${fullName}`);
+              return {
+                value: fullName,
+                label: fullName,
+              };
             });
-            console.log(`AiDatasetManager: Tables from ${db.name}:`, tables);
-            if (tables) {
-              const dbTables = tables.map(table => ({
-                value: `${table.name}`,
-                label: `${table.name}`,
-              }));
-              allTables = [...allTables, ...dbTables];
-            }
-          } catch (error) {
-            console.warn(`AiDatasetManager: Failed to load tables from database ${db.name}:`, error);
+            allTables = [...allTables, ...dbTables];
           }
-        }
-        console.log('AiDatasetManager: All tables loaded:', allTables);
-        setTableOptions(allTables);
-      } else {
-        console.log('AiDatasetManager: Loading tables from specific database:', databaseName);
-        // 指定了数据库，只获取该数据库的表
-        const result = await sqlService.getAllTableList({
-          dataSourceId,
-          databaseName,
-          schemaName,
-        });
-        console.log('AiDatasetManager: Tables from specific database:', result);
-        if (result) {
-          const options = result.map(table => ({
-            value: table.name,
-            label: table.name,
-          }));
-          setTableOptions(options);
+        } catch (error) {
+          console.warn(`AiDatasetManager: Failed to load tables from database ${db.name}:`, error);
         }
       }
+      console.log('AiDatasetManager: All tables loaded:', allTables);
+      console.log('AiDatasetManager: Sample table option:', allTables[0]);
+      setTableOptions(allTables);
+      // 调试用：暴露到window对象
+      (window as any).tableOptions = allTables;
     } catch (error) {
       console.error('AiDatasetManager: Failed to load tables:', error);
     }
@@ -120,7 +118,7 @@ const AiDatasetManager: React.FC<IProps> = ({
       loadDatasets();
       loadTables();
     }
-  }, [visible, dataSourceId, databaseName, schemaName]);
+  }, [visible, dataSourceId]);
 
   // 创建或更新数据集
   const handleSubmit = async (values: any) => {
@@ -145,6 +143,7 @@ const AiDatasetManager: React.FC<IProps> = ({
           schemaName,
           tableNames: values.tableNames,
         };
+        console.log('AiDatasetManager: Creating dataset with params:', createRequest);
         const newId = await aiDatasetService.createAiDataset(createRequest);
         if (onDatasetCreated && newId) {
           const newDataset: IAiDataset = {
@@ -190,6 +189,8 @@ const AiDatasetManager: React.FC<IProps> = ({
       const detail = await aiDatasetService.getAiDataset({ id: dataset.id! });
       if (detail) {
         setEditingDataset(detail);
+        // 强制重新加载表列表，确保编辑时也有库名
+        await loadTables();
         form.setFieldsValue({
           name: detail.name,
           description: detail.description,
@@ -203,9 +204,11 @@ const AiDatasetManager: React.FC<IProps> = ({
   };
 
   // 新建数据集
-  const handleCreate = () => {
+  const handleCreate = async () => {
     setEditingDataset(null);
     form.resetFields();
+    // 强制重新加载表列表，确保新建时也有库名
+    await loadTables();
     setFormVisible(true);
   };
 

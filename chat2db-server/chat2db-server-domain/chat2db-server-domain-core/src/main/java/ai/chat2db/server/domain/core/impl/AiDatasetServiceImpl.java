@@ -64,10 +64,17 @@ public class AiDatasetServiceImpl implements AiDatasetService {
         // 插入关联的表记录
         if (!CollectionUtils.isEmpty(param.getTableNames())) {
             List<AiDatasetTableDO> tableDOList = param.getTableNames().stream()
-                    .map(tableName -> {
+                    .map(fullName -> {
                         AiDatasetTableDO tableDO = new AiDatasetTableDO();
                         tableDO.setDatasetId(datasetDO.getId());
-                        tableDO.setTableName(tableName);
+                        // 期望格式: database.table
+                        if (fullName != null && fullName.contains(".")) {
+                            int idx = fullName.indexOf('.');
+                            tableDO.setDatabaseName(fullName.substring(0, idx));
+                            tableDO.setTableName(fullName.substring(idx + 1));
+                        } else {
+                            tableDO.setTableName(fullName);
+                        }
                         tableDO.setUserId(ContextUtils.getUserId());
                         tableDO.setGmtCreate(new Date());
                         tableDO.setGmtModified(new Date());
@@ -105,10 +112,16 @@ public class AiDatasetServiceImpl implements AiDatasetService {
         // 插入新的表关联记录
         if (!CollectionUtils.isEmpty(param.getTableNames())) {
             List<AiDatasetTableDO> tableDOList = param.getTableNames().stream()
-                    .map(tableName -> {
+                    .map(fullName -> {
                         AiDatasetTableDO tableDO = new AiDatasetTableDO();
                         tableDO.setDatasetId(param.getId());
-                        tableDO.setTableName(tableName);
+                        if (fullName != null && fullName.contains(".")) {
+                            int idx = fullName.indexOf('.');
+                            tableDO.setDatabaseName(fullName.substring(0, idx));
+                            tableDO.setTableName(fullName.substring(idx + 1));
+                        } else {
+                            tableDO.setTableName(fullName);
+                        }
                         tableDO.setUserId(ContextUtils.getUserId());
                         tableDO.setGmtCreate(new Date());
                         tableDO.setGmtModified(new Date());
@@ -167,7 +180,12 @@ public class AiDatasetServiceImpl implements AiDatasetService {
 
         if (!CollectionUtils.isEmpty(tableDOList)) {
             List<String> tableNames = tableDOList.stream()
-                    .map(AiDatasetTableDO::getTableName)
+                    .map(t -> {
+                        if (org.apache.commons.lang3.StringUtils.isNotBlank(t.getDatabaseName())) {
+                            return t.getDatabaseName() + "." + t.getTableName();
+                        }
+                        return t.getTableName();
+                    })
                     .collect(Collectors.toList());
             dataset.setTableNames(tableNames);
             dataset.setTableCount(tableNames.size());
@@ -189,11 +207,15 @@ public class AiDatasetServiceImpl implements AiDatasetService {
         List<AiDataset> datasetList = pageResult.getRecords().stream()
                 .map(datasetDO -> {
                     AiDataset dataset = aiDatasetConverter.do2model(datasetDO);
-                    // 查询表数量
-                    LambdaQueryWrapper<AiDatasetTableDO> countWrapper = new LambdaQueryWrapper<>();
-                    countWrapper.eq(AiDatasetTableDO::getDatasetId, datasetDO.getId());
-                    long tableCount = getDatasetTableMapper().selectCount(countWrapper);
-                    dataset.setTableCount((int) tableCount);
+                    // 统计并组装名称
+                    LambdaQueryWrapper<AiDatasetTableDO> tableWrapper = new LambdaQueryWrapper<>();
+                    tableWrapper.eq(AiDatasetTableDO::getDatasetId, datasetDO.getId());
+                    List<AiDatasetTableDO> tableDos = getDatasetTableMapper().selectList(tableWrapper);
+                    dataset.setTableCount(tableDos.size());
+                    List<String> names = tableDos.stream()
+                            .map(t -> StringUtils.isNotBlank(t.getDatabaseName()) ? t.getDatabaseName()+"."+t.getTableName() : t.getTableName())
+                            .collect(Collectors.toList());
+                    dataset.setTableNames(names);
                     return dataset;
                 })
                 .collect(Collectors.toList());
@@ -213,11 +235,15 @@ public class AiDatasetServiceImpl implements AiDatasetService {
         List<AiDataset> datasetList = datasetDOList.stream()
                 .map(datasetDO -> {
                     AiDataset dataset = aiDatasetConverter.do2model(datasetDO);
-                    // 查询表数量
-                    LambdaQueryWrapper<AiDatasetTableDO> countWrapper = new LambdaQueryWrapper<>();
-                    countWrapper.eq(AiDatasetTableDO::getDatasetId, datasetDO.getId());
-                    long tableCount = getDatasetTableMapper().selectCount(countWrapper);
-                    dataset.setTableCount((int) tableCount);
+                    // 统计并组装名称
+                    LambdaQueryWrapper<AiDatasetTableDO> tableWrapper = new LambdaQueryWrapper<>();
+                    tableWrapper.eq(AiDatasetTableDO::getDatasetId, datasetDO.getId());
+                    List<AiDatasetTableDO> tableDos = getDatasetTableMapper().selectList(tableWrapper);
+                    dataset.setTableCount(tableDos.size());
+                    List<String> names = tableDos.stream()
+                            .map(t -> StringUtils.isNotBlank(t.getDatabaseName()) ? t.getDatabaseName()+"."+t.getTableName() : t.getTableName())
+                            .collect(Collectors.toList());
+                    dataset.setTableNames(names);
                     return dataset;
                 })
                 .collect(Collectors.toList());
@@ -236,7 +262,14 @@ public class AiDatasetServiceImpl implements AiDatasetService {
         List<AiDatasetTableDO> tableDOList = getDatasetTableMapper().selectList(queryWrapper);
 
         List<String> tableNames = tableDOList.stream()
-                .map(AiDatasetTableDO::getTableName)
+                .map(tableDO -> {
+                    // 返回完整的表名（包含数据库前缀），支持跨库数据集
+                    if (StringUtils.isNotBlank(tableDO.getDatabaseName())) {
+                        return tableDO.getDatabaseName() + "." + tableDO.getTableName();
+                    } else {
+                        return tableDO.getTableName();
+                    }
+                })
                 .collect(Collectors.toList());
 
         return ListResult.of(tableNames);

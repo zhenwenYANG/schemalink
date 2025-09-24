@@ -27,6 +27,7 @@ interface IProps {
   onPressEnter: (value: string) => void;
   onSelectTableSyncModel: (model: number) => void;
   onSelectTables?: (tables: string[]) => void;
+  onSelectionModeChange?: (mode: any, isDatasetMode: boolean) => void;
   // onClickRemainBtn: Function;
   onCancelStream: () => void;
 }
@@ -46,7 +47,7 @@ const ChatInput = (props: IProps) => {
   };
 
   const renderSelectTable = () => {
-    const { tables, selectedTables, onSelectTables, dataSourceId, databaseName, schemaName } = props;
+    const { tables, selectedTables, onSelectTables, onSelectionModeChange, dataSourceId, databaseName, schemaName } = props;
     return (
       <div className={styles.aiSelectedTable}>
         <TableDatasetSelector
@@ -56,6 +57,7 @@ const ChatInput = (props: IProps) => {
           databaseName={databaseName}
           schemaName={schemaName}
           onSelectTables={onSelectTables}
+          onSelectionModeChange={onSelectionModeChange}
         />
       </div>
     );

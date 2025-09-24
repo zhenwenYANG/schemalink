@@ -562,6 +562,7 @@ public class ChatController {
 
     /**
      * Build schema parameters
+     * 支持跨库数据集：tableNames可能包含"database.table"格式的表名
      *
      * @param tableQueryParam
      * @param tableNames
@@ -575,11 +576,36 @@ public class ChatController {
         List<String> schemaContent = Lists.newArrayList();
         try {
              schemaContent = tableNames.stream().map(tableName -> {
-                tableQueryParam.setTableName(tableName);
-                return buildTableDocWithPreferCustomComment(tableQueryParam);
+                // 处理跨库表名：database.table 或纯表名
+                TableQueryParam param = new TableQueryParam();
+                param.setDataSourceId(tableQueryParam.getDataSourceId());
+                
+                if (tableName.contains(".")) {
+                    // 包含库名的表名，如：xiaochi.user_table
+                    int dotIndex = tableName.indexOf('.');
+                    String databaseName = tableName.substring(0, dotIndex);
+                    String realTableName = tableName.substring(dotIndex + 1);
+                    
+                    param.setDatabaseName(databaseName);
+                    param.setSchemaName(tableQueryParam.getSchemaName()); // Schema保持不变
+                    param.setTableName(realTableName);
+                    
+                    log.info("ChatController: Processing cross-database table: {} -> database: {}, table: {}", 
+                            tableName, databaseName, realTableName);
+                } else {
+                    // 纯表名，使用原有的库名
+                    param.setDatabaseName(tableQueryParam.getDatabaseName());
+                    param.setSchemaName(tableQueryParam.getSchemaName());
+                    param.setTableName(tableName);
+                    
+                    log.info("ChatController: Processing same-database table: {} in database: {}", 
+                            tableName, tableQueryParam.getDatabaseName());
+                }
+                
+                return buildTableDocWithPreferCustomComment(param);
             }).collect(Collectors.toList());
         } catch (Exception exception) {
-            log.error("query table error, do nothing");
+            log.error("ChatController: Error querying table schema, continuing with empty schema", exception);
         }
 
         return JSON.toJSONString(schemaContent);
@@ -612,7 +638,14 @@ public class ChatController {
             String tableComment = org.apache.commons.lang3.StringUtils.isNotBlank(customTableCmt) ? customTableCmt : t.getComment();
 
             StringBuilder sb = new StringBuilder();
-            sb.append("TABLE ").append(t.getName());
+            
+            // 对于跨库表，显示完整的库名.表名格式
+            String displayTableName = t.getName();
+            if (org.apache.commons.lang3.StringUtils.isNotBlank(request.getDatabaseName())) {
+                displayTableName = request.getDatabaseName() + "." + t.getName();
+            }
+            
+            sb.append("TABLE ").append(displayTableName);
             if (org.apache.commons.lang3.StringUtils.isNotBlank(tableComment)) {
                 sb.append(" COMMENT: ").append(tableComment);
             }
@@ -671,20 +704,38 @@ public class ChatController {
         // Query schema information
         String dataSourceType = queryDatabaseType(queryRequest);
         String properties = "";
+        boolean hasCrossDatabaseTables = false;
+        
         if (CollectionUtils.isNotEmpty(queryRequest.getTableNames())) {
+            // 有指定表名（可能是数据集模式或手动选表模式）
             TableQueryParam queryParam = chatConverter.chat2tableQuery(queryRequest);
+            log.info("ChatController: Building table columns for specified tables: {}", queryRequest.getTableNames());
+            
+            // 检测是否有跨库表（表名包含"."的情况）
+            hasCrossDatabaseTables = queryRequest.getTableNames().stream()
+                .anyMatch(tableName -> tableName.contains("."));
+            log.info("ChatController: Has cross-database tables: {}", hasCrossDatabaseTables);
+            
             properties = buildTableColumn(queryParam, queryRequest.getTableNames());
         } else {
+            // 没有指定表名，使用数据库Schema映射
+            log.info("ChatController: No specific tables, using database schema mapping");
             properties = mappingDatabaseSchema(queryRequest);
         }
+        
         String prompt = queryRequest.getMessage();
         String promptType = StringUtils.isBlank(queryRequest.getPromptType()) ? PromptType.NL_2_SQL.getCode()
             : queryRequest.getPromptType();
         PromptType pType = EasyEnumUtils.getEnum(PromptType.class, promptType);
         String ext = StringUtils.isNotBlank(queryRequest.getExt()) ? queryRequest.getExt() : "";
+        
+        // 构建schema属性提示，对跨库表添加特殊说明
+        String crossDbInstruction = hasCrossDatabaseTables ? 
+            "\n#\n### IMPORTANT: The tables come from different databases. You MUST use the full table names (database.table) in your SQL queries to ensure they can be executed successfully.\n#" : "";
+            
         String schemaProperty = StringUtils.isNotEmpty(properties) ? String.format(
-            "### Please follow the below table properties and SQL input%s. %s\n#\n### %s SQL tables, with their properties:\n#\n# "
-                + "%s\n#\n#\n### SQL input: %s", pType.getDescription(), ext, dataSourceType,
+            "### Please follow the below table properties and SQL input%s. %s%s\n#\n### %s SQL tables, with their properties:\n#\n# "
+                + "%s\n#\n#\n### SQL input: %s", pType.getDescription(), ext, crossDbInstruction, dataSourceType,
             properties, prompt) : String.format("### Please follow the below SQL input%s. %s\n#\n### SQL input: %s",
             pType.getDescription(), ext, prompt);
         switch (pType) {
