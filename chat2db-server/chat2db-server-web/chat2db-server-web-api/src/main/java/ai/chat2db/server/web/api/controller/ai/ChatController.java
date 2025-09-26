@@ -206,7 +206,9 @@ public class ChatController {
      */
     @GetMapping("/chat")
     @CrossOrigin
-    public SseEmitter completions(ChatQueryRequest queryRequest, @RequestHeader Map<String, String> headers)
+    public SseEmitter completions(ChatQueryRequest queryRequest, 
+                                  @RequestHeader Map<String, String> headers,
+                                  @RequestParam(value = "tableNames", required = false) String tableNamesCsv)
         throws IOException {
         //The default timeout is 30 seconds. If set to 0L, it will never timeout.
         SseEmitter sseEmitter = new SseEmitter(CHAT_TIMEOUT);
@@ -218,6 +220,18 @@ public class ChatController {
         //Prompt message cannot be empty
         if (StringUtils.isBlank(queryRequest.getMessage())) {
             throw new ParamBusinessException("message");
+        }
+
+        // Parse tableNames from GET param ONLY when no datasetId provided
+        if (queryRequest.getDatasetId() == null 
+            && (queryRequest.getTableNames() == null || queryRequest.getTableNames().isEmpty()) 
+            && StringUtils.isNotBlank(tableNamesCsv)) {
+            List<String> tableNames = java.util.Arrays.stream(tableNamesCsv.split(","))
+                .map(String::trim)
+                .filter(StringUtils::isNotBlank)
+                .collect(java.util.stream.Collectors.toList());
+            queryRequest.setTableNames(tableNames);
+            log.info("ChatController: No datasetId provided, using GET tableNames: {}", tableNames);
         }
 
         return distributeAISql(queryRequest, sseEmitter, uid);
@@ -621,20 +635,27 @@ public class ChatController {
      */
     private String buildTableDocWithPreferCustomComment(TableQueryParam request) {
         try {
+            log.info("ChatController: buildTableDoc for table: {}.{}", request.getDatabaseName(), request.getTableName());
             TableQueryParam param = new TableQueryParam();
             param.setDataSourceId(request.getDataSourceId());
             param.setDatabaseName(request.getDatabaseName());
             param.setSchemaName(request.getSchemaName());
             param.setTableName(request.getTableName());
+            log.info("ChatController: querying table with param - dataSourceId: {}, databaseName: {}, schemaName: {}, tableName: {}", 
+                param.getDataSourceId(), param.getDatabaseName(), param.getSchemaName(), param.getTableName());
 
             TableSelector selector = new TableSelector();
             selector.setColumnList(true);
             selector.setIndexList(false);
             DataResult<Table> tableRes = tableService.query(param, selector);
+            log.info("ChatController: tableService.query result success: {}", tableRes != null && tableRes.success());
             Table t = tableRes.getData();
             if (t == null) {
+                log.warn("ChatController: Table is null, falling back to DDL for table: {}", request.getTableName());
                 return queryTableDdl(request.getTableName(), request);
             }
+            log.info("ChatController: Table found: {}, columnCount: {}", t.getName(), 
+                t.getColumnList() != null ? t.getColumnList().size() : 0);
 
             String customTableCmt = customCommentService.getTableComment(
                 request.getDataSourceId(), request.getDatabaseName(), request.getSchemaName(), request.getTableName()
@@ -669,9 +690,16 @@ public class ChatController {
                     }
                     sb.append("\n");
                 }
+            } else {
+                log.warn("ChatController: No columns found for table: {}", displayTableName);
             }
-            return sb.toString();
+            String result = sb.toString();
+            log.info("ChatController: Built table doc length: {}, preview: {}", result.length(), 
+                result.length() > 200 ? result.substring(0, 200) + "..." : result);
+            return result;
         } catch (Exception e) {
+            log.error("ChatController: Error building table doc for {}, falling back to DDL: {}", 
+                request.getTableName(), e.getMessage(), e);
             // fallback to DDL on any error
             return queryTableDdl(request.getTableName(), request);
         }
@@ -711,7 +739,9 @@ public class ChatController {
         boolean hasCrossDatabaseTables = false;
         List<String> finalTableNames = null;
         
-        // 优先使用数据集，如果传了数据集ID，即使也传了表名，也只用数据集
+        log.info("ChatController: Input - datasetId: {}, tableNames: {}", queryRequest.getDatasetId(), queryRequest.getTableNames());
+        
+        // 优先使用数据集，但如果数据集查询失败，使用手动传入的表名作为后备
         if (queryRequest.getDatasetId() != null) {
             // 使用数据集模式：根据数据集ID查询绑定的表名
             log.info("ChatController: Using dataset mode with datasetId: {}", queryRequest.getDatasetId());
@@ -730,6 +760,11 @@ public class ChatController {
                 log.error("ChatController: Error querying dataset {}, falling back to manual table selection: {}", 
                     queryRequest.getDatasetId(), e.getMessage());
                 finalTableNames = queryRequest.getTableNames();
+            }
+            // 强制后备：如果数据集模式失败且没有手动表名，直接失败
+            if (CollectionUtils.isEmpty(finalTableNames)) {
+                log.error("ChatController: Both dataset and manual tableNames are empty, cannot build schema");
+                finalTableNames = Lists.newArrayList(); // 确保不是null
             }
         } else {
             // 使用手动选择的表名
@@ -763,10 +798,19 @@ public class ChatController {
         // 构建schema属性提示，对跨库表添加特殊说明
         String crossDbInstruction = hasCrossDatabaseTables ? 
             "\n#\n### IMPORTANT: The tables come from different databases. You MUST use the full table names (database.table) in your SQL queries to ensure they can be executed successfully.\n#" : "";
+
+        // 强约束，避免模型编造表/列名，并指导中文含义映射到列注释
+        String strictRules = "\n#\n### HARD CONSTRAINTS:\n"
+            + "1) Only use the tables listed below. Do NOT invent or switch to any other table.\n"
+            + "2) Only use columns that appear in the listed COLUMNS. Do NOT invent columns.\n"
+            + "3) If the user mentions a Chinese term (e.g., 出料温度), select the column whose COMMENT contains the same meaning.\n"
+            + "4) If the table names are provided with database prefix, always use fully-qualified names (database.table).\n"
+            + "5) For '近一个月', use the last 30 days from now; for ClickHouse prefer: now() - INTERVAL 1 MONTH, toDate() for daily grouping.\n"
+            + "6) Never use INFORMATION_SCHEMA.* in ClickHouse; count rows with SELECT count() FROM <table>.\n";
             
         String schemaProperty = StringUtils.isNotEmpty(properties) ? String.format(
-            "### Please follow the below table properties and SQL input%s. %s%s\n#\n### %s SQL tables, with their properties:\n#\n# "
-                + "%s\n#\n#\n### SQL input: %s", pType.getDescription(), ext, crossDbInstruction, dataSourceType,
+            "### Please follow the below table properties and SQL input%s. %s%s%s\n#\n### %s SQL tables, with their properties:\n#\n# "
+                + "%s\n#\n#\n### SQL input: %s", pType.getDescription(), ext, crossDbInstruction, strictRules, dataSourceType,
             properties, prompt) : String.format("### Please follow the below SQL input%s. %s\n#\n### SQL input: %s",
             pType.getDescription(), ext, prompt);
         switch (pType) {

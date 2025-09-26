@@ -81,11 +81,19 @@ public class ClickHouseMetaData extends DefaultMetaService implements MetaData {
     @Override
     public String tableDDL(Connection connection, @NotEmpty String databaseName, String schemaName,
                            @NotEmpty String tableName) {
-        String sql = "SHOW CREATE TABLE " + format(schemaName) + "."
-                + format(tableName);
+        // In ClickHouse, the logical "schema" passed from UI is actually the database name.
+        // Fall back to schemaName when databaseName is empty to be compatible with existing calls.
+        String db = StringUtils.isNotBlank(schemaName) ? schemaName : databaseName;
+        String sql = "SHOW CREATE TABLE " + format(db) + "." + format(tableName);
         return SQLExecutor.getInstance().execute(connection, sql, resultSet -> {
             if (resultSet.next()) {
-                return resultSet.getString("Create Table");
+                // ClickHouse SHOW CREATE TABLE returns "statement" column, not "Create Table"
+                try {
+                    return resultSet.getString("statement");
+                } catch (Exception e) {
+                    // fallback to first column if column name is different
+                    return resultSet.getString(1);
+                }
             }
             return null;
         });
@@ -162,7 +170,9 @@ public class ClickHouseMetaData extends DefaultMetaService implements MetaData {
 
     @Override
     public List<TableColumn> columns(Connection connection, String databaseName, String schemaName, String tableName) {
-        String sql = String.format(SELECT_TABLE_COLUMNS, tableName, databaseName);
+        // ClickHouse uses database instead of schema; UI may pass only schemaName
+        String db = StringUtils.isNotBlank(schemaName) ? schemaName : databaseName;
+        String sql = String.format(SELECT_TABLE_COLUMNS, tableName, db);
         List<TableColumn> tableColumns = new ArrayList<>();
 
         return SQLExecutor.getInstance().execute(connection, sql, resultSet -> {
@@ -218,7 +228,8 @@ public class ClickHouseMetaData extends DefaultMetaService implements MetaData {
 
     @Override
     public Table view(Connection connection, String databaseName, String schemaName, String viewName) {
-        String sql = String.format(VIEW_SQL, databaseName, viewName);
+        String db = StringUtils.isNotBlank(schemaName) ? schemaName : databaseName;
+        String sql = String.format(VIEW_SQL, db, viewName);
         return SQLExecutor.getInstance().execute(connection, sql, resultSet -> {
             Table table = new Table();
             table.setDatabaseName(databaseName);
@@ -234,10 +245,12 @@ public class ClickHouseMetaData extends DefaultMetaService implements MetaData {
 
     @Override
     public List<TableIndex> indexes(Connection connection, String databaseName, String schemaName, String tableName) {
+        // SHOW INDEX FROM <table> FROM <database>
+        String db = StringUtils.isNotBlank(schemaName) ? schemaName : databaseName;
         StringBuilder queryBuf = new StringBuilder("SHOW INDEX FROM ");
-        queryBuf.append("`").append(schemaName).append("`");
+        queryBuf.append("`").append(tableName).append("`");
         queryBuf.append(" FROM ");
-        queryBuf.append("`").append(databaseName).append("`");
+        queryBuf.append("`").append(db).append("`");
         return SQLExecutor.getInstance().execute(connection, queryBuf.toString(), resultSet -> {
             LinkedHashMap<String, TableIndex> map = new LinkedHashMap();
             while (resultSet.next()) {
@@ -280,6 +293,29 @@ public class ClickHouseMetaData extends DefaultMetaService implements MetaData {
             }
         }
         return tableIndexColumns;
+    }
+
+    @Override
+    public List<Table> tables(Connection connection, String databaseName, String schemaName, String tableName) {
+        // Prefer schemaName as ClickHouse database if present
+        String db = StringUtils.isNotBlank(schemaName) ? schemaName : databaseName;
+        StringBuilder sb = new StringBuilder();
+        sb.append("SELECT name, comment FROM system.tables WHERE `database` = '").append(db).append("'");
+        if (StringUtils.isNotBlank(tableName)) {
+            sb.append(" AND name LIKE '").append(tableName).append("'");
+        }
+        return SQLExecutor.getInstance().execute(connection, sb.toString(), rs -> {
+            List<Table> tables = new ArrayList<>();
+            while (rs.next()) {
+                Table t = new Table();
+                t.setDatabaseName(db);
+                t.setSchemaName(schemaName);
+                t.setName(rs.getString("name"));
+                t.setComment(rs.getString("comment"));
+                tables.add(t);
+            }
+            return tables;
+        });
     }
 
     @Override
