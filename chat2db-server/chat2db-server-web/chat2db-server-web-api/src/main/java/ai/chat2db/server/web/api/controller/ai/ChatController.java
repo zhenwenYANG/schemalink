@@ -81,6 +81,7 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -357,11 +358,46 @@ public class ChatController {
                     standardRequest.getSchemaName());
             Chat2DBContext.putContext(connectInfo);
 
+            // 【新增】在流式响应开始前，先发送匹配到的数据集和数据源信息
+            sendDatasetMetadata(sseEmitter, matchedDataset);
+
             // 使用现有的分发逻辑处理请求（不依赖外部uid）
             return distributeAISql(standardRequest, sseEmitter);
         } finally {
             // 清理线程上下文，避免连接泄漏
             Chat2DBContext.removeContext();
+        }
+    }
+
+    /**
+     * 发送数据集元数据到SSE流
+     * 在SQL生成流式响应开始前，先发送匹配到的数据集和数据源信息
+     */
+    private void sendDatasetMetadata(SseEmitter sseEmitter, AiDataset dataset) {
+        try {
+            // 构造元数据JSON
+            Map<String, Object> metadata = new HashMap<>();
+            metadata.put("type", "dataset_metadata");
+            metadata.put("datasetId", dataset.getId());
+            metadata.put("datasetName", dataset.getName());
+            metadata.put("dataSourceId", dataset.getDataSourceId());
+            metadata.put("databaseName", dataset.getDatabaseName());
+            metadata.put("schemaName", dataset.getSchemaName());
+            
+            // 转换为JSON字符串
+            com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+            String metadataJson = mapper.writeValueAsString(metadata);
+            
+            // 发送元数据事件
+            sseEmitter.send(SseEmitter.event()
+                .name("dataset_metadata")
+                .data(metadataJson));
+            
+            log.info("EnhancedChat: Sent dataset metadata - datasetId: {}, dataSourceId: {}", 
+                dataset.getId(), dataset.getDataSourceId());
+        } catch (Exception e) {
+            log.warn("EnhancedChat: Failed to send dataset metadata: {}", e.getMessage());
+            // 元数据发送失败不影响主流程，只记录警告
         }
     }
 
