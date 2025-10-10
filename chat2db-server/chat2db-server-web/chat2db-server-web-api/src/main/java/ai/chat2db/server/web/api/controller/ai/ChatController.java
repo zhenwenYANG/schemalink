@@ -1,6 +1,7 @@
 package ai.chat2db.server.web.api.controller.ai;
 
 import ai.chat2db.server.domain.api.enums.AiSqlSourceEnum;
+import ai.chat2db.server.domain.api.model.AiDataset;
 import ai.chat2db.server.domain.api.model.Config;
 import ai.chat2db.server.domain.api.model.DataSource;
 import ai.chat2db.server.domain.api.param.ShowCreateTableParam;
@@ -42,7 +43,9 @@ import ai.chat2db.server.web.api.controller.ai.openai.client.OpenAIClient;
 import ai.chat2db.server.web.api.controller.ai.openai.listener.OpenAIEventSourceListener;
 import ai.chat2db.server.web.api.controller.ai.request.ChatQueryRequest;
 import ai.chat2db.server.web.api.controller.ai.request.ChatRequest;
+import ai.chat2db.server.web.api.controller.ai.request.EnhancedChatQueryRequest;
 import ai.chat2db.server.web.api.controller.ai.rest.client.RestAIClient;
+import ai.chat2db.server.web.api.controller.ai.service.SmartDatasetMatcher;
 import ai.chat2db.server.web.api.controller.ai.rest.listener.RestAIEventSourceListener;
 import ai.chat2db.server.web.api.controller.ai.tongyi.client.TongyiChatAIClient;
 import ai.chat2db.server.web.api.controller.ai.tongyi.listener.TongyiChatAIEventSourceListener;
@@ -82,6 +85,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
+import ai.chat2db.server.web.api.aspect.ConnectionInfoHandler;
+import ai.chat2db.spi.sql.Chat2DBContext;
+import ai.chat2db.spi.sql.ConnectInfo;
 
 /**
  * description：
@@ -109,6 +115,12 @@ public class ChatController {
 
     @Autowired
     private AiDatasetService aiDatasetService;
+
+    @Autowired
+    private SmartDatasetMatcher smartDatasetMatcher;
+
+    @Autowired
+    private ConnectionInfoHandler connectionInfoHandler;
 
     @Value("${chatgpt.context.length}")
     private Integer contextLength;
@@ -238,6 +250,167 @@ public class ChatController {
     }
 
     /**
+     * Enhanced SQL generation with smart dataset matching
+     * 增强版SQL生成接口，可根据对话内容自动匹配最合适的数据集
+     *
+     * @param queryRequest enhanced chat query request
+     * @param headers request headers
+     * @return SseEmitter for streaming response
+     * @throws IOException if streaming fails
+     */
+    @GetMapping("/enhanced-chat")
+    @CrossOrigin
+    public SseEmitter enhancedChat(EnhancedChatQueryRequest queryRequest, 
+                                   @RequestHeader Map<String, String> headers)
+        throws IOException {
+        // 默认超时时间
+        SseEmitter sseEmitter = new SseEmitter(CHAT_TIMEOUT);
+
+        // 消息内容不能为空
+        if (StringUtils.isBlank(queryRequest.getMessage())) {
+            throw new ParamBusinessException("message");
+        }
+
+        log.info("EnhancedChat: Processing request, message: {}", queryRequest.getMessage());
+        log.info("EnhancedChat: Request parameters - datasetId: {}, dataSourceId: {}, enableSmartMatching: {}, threshold: {}",
+            queryRequest.getDatasetId(), queryRequest.getDataSourceId(), queryRequest.getEnableSmartMatching(), queryRequest.getMatchingThreshold());
+
+        // 数据集选择：优先使用手动指定，否则自动智能匹配（保底策略）
+        AiDataset matchedDataset = null;
+        
+        // 【模式1】手动指定数据集（优先级最高）
+        if (queryRequest.getDatasetId() != null) {
+            log.info("EnhancedChat: [Mode 1] Using manually specified datasetId: {}", queryRequest.getDatasetId());
+            try {
+                var datasetResult = aiDatasetService.findById(queryRequest.getDatasetId());
+                if (datasetResult.success() && datasetResult.getData() != null) {
+                    matchedDataset = datasetResult.getData();
+                    log.info("EnhancedChat: ✅ Manually specified dataset found: {} (dataSource: {}, database: {})", 
+                        matchedDataset.getName(), matchedDataset.getDataSourceId(), matchedDataset.getDatabaseName());
+                } else {
+                    throw new ParamBusinessException("Dataset with id " + queryRequest.getDatasetId() + " not found");
+                }
+            } catch (Exception e) {
+                log.error("EnhancedChat: ❌ Error loading specified dataset: {}", e.getMessage(), e);
+                if (e instanceof ParamBusinessException) {
+                    throw e;
+                }
+                throw new ParamBusinessException("Failed to load dataset: " + e.getMessage());
+            }
+        }
+        // 【模式2】智能数据集匹配（自动兜底，不管 enableSmartMatching 参数）
+        else {
+            try {
+                log.info("EnhancedChat: [Mode 2] No datasetId specified, starting AUTOMATIC smart dataset matching...");
+                matchedDataset = smartDatasetMatcher.findBestMatchingDataset(queryRequest, null);
+                
+                if (matchedDataset != null) {
+                    log.info("EnhancedChat: ✅ Smart matching found dataset: {} (id: {}, dataSource: {}, database: {})", 
+                        matchedDataset.getName(), matchedDataset.getId(), 
+                        matchedDataset.getDataSourceId(), matchedDataset.getDatabaseName());
+                } else {
+                    // 只有在系统中完全没有数据集时，或所有数据集的dataSource都无效时才会到这里
+                    log.error("EnhancedChat: ❌ No valid datasets found! Either no datasets exist or all datasets have invalid dataSourceId.");
+                    throw new ParamBusinessException("No valid datasets found. Please check: 1) At least one dataset exists, 2) Dataset's dataSourceId points to a valid data source.");
+                }
+            } catch (Exception e) {
+                log.error("EnhancedChat: ❌ Error during smart dataset matching: {}", e.getMessage(), e);
+                if (e instanceof ParamBusinessException) {
+                    throw e;
+                }
+                throw new ParamBusinessException("Smart dataset matching failed: " + e.getMessage());
+            }
+        }
+
+        // 验证数据集数据完整性
+        if (matchedDataset.getDataSourceId() == null) {
+            log.error("EnhancedChat: Dataset {} has null dataSourceId", matchedDataset.getId());
+            throw new ParamBusinessException("Dataset " + matchedDataset.getName() + " is missing dataSourceId. Please update the dataset configuration.");
+        }
+        
+        // 转换为标准ChatQueryRequest
+        ChatQueryRequest standardRequest = convertToStandardRequest(queryRequest, matchedDataset);
+        log.info("EnhancedChat: Converted to standard request with datasetId: {}, dataSourceId: {}", 
+            matchedDataset.getId(), matchedDataset.getDataSourceId());
+
+        // 兜底：显式写入数据集的表名，避免后续查询失败导致表为空
+        try {
+            var tableNamesRes = aiDatasetService.getTableNames(matchedDataset.getId());
+            if (tableNamesRes != null && tableNamesRes.success() && tableNamesRes.getData() != null
+                && !tableNamesRes.getData().isEmpty()) {
+                standardRequest.setTableNames(tableNamesRes.getData());
+                log.info("EnhancedChat: Explicitly set dataset tables: {}", tableNamesRes.getData());
+            }
+        } catch (Exception e) {
+            log.warn("EnhancedChat: Failed to load table names for dataset {}: {}", matchedDataset.getId(), e.getMessage());
+        }
+
+        // 手动在上下文中放入 ConnectInfo，保证后续表结构查询可用
+        try {
+            log.info("EnhancedChat: Creating ConnectInfo with dataSourceId: {}, database: {}", 
+                standardRequest.getDataSourceId(), standardRequest.getDatabaseName());
+            
+            ConnectInfo connectInfo = connectionInfoHandler.toInfo(
+                    standardRequest.getDataSourceId(),
+                    standardRequest.getDatabaseName(),
+                    null,
+                    standardRequest.getSchemaName());
+            Chat2DBContext.putContext(connectInfo);
+
+            // 使用现有的分发逻辑处理请求（不依赖外部uid）
+            return distributeAISql(standardRequest, sseEmitter);
+        } finally {
+            // 清理线程上下文，避免连接泄漏
+            Chat2DBContext.removeContext();
+        }
+    }
+
+    /**
+     * 从请求头中获取用户ID
+     */
+    private Long getUserId(Map<String, String> headers) {
+        // 尝试从不同的header字段获取用户ID
+        String userIdStr = headers.get("user-id");
+        if (StringUtils.isBlank(userIdStr)) {
+            userIdStr = headers.get("userId");
+        }
+        
+        if (StringUtils.isNotBlank(userIdStr)) {
+            try {
+                return Long.parseLong(userIdStr);
+            } catch (NumberFormatException e) {
+                log.warn("EnhancedChat: Invalid userId format: {}", userIdStr);
+            }
+        }
+        
+        return null;
+    }
+
+    /**
+     * 将增强版请求转换为标准请求
+     * 使用数据集中包含的完整连接信息
+     */
+    private ChatQueryRequest convertToStandardRequest(EnhancedChatQueryRequest enhancedRequest, AiDataset dataset) {
+        ChatQueryRequest standardRequest = new ChatQueryRequest();
+        
+        // 从数据集中获取连接信息
+        standardRequest.setDataSourceId(dataset.getDataSourceId());
+        standardRequest.setDatabaseName(dataset.getDatabaseName());
+        standardRequest.setSchemaName(dataset.getSchemaName());
+        
+        // 复制请求中的其他属性
+        standardRequest.setMessage(enhancedRequest.getMessage());
+        standardRequest.setPromptType(enhancedRequest.getPromptType());
+        standardRequest.setDestSqlType(enhancedRequest.getDestSqlType());
+        standardRequest.setExt(enhancedRequest.getExt());
+        
+        // 设置匹配到的数据集ID
+        standardRequest.setDatasetId(dataset.getId());
+        
+        return standardRequest;
+    }
+
+    /**
      * distribute with different AI
      *
      * @return
@@ -277,6 +450,16 @@ public class ChatController {
                 return chatWithZhipuChatAi(queryRequest, sseEmitter, uid);
         }
         return chatWithOpenAi(queryRequest, sseEmitter, uid);
+    }
+
+    /**
+     * distribute with different AI (no external uid)
+     *
+     * @return
+     */
+    public SseEmitter distributeAISql(ChatQueryRequest queryRequest, SseEmitter sseEmitter) throws IOException {
+        String uid = "enhanced-" + java.util.UUID.randomUUID();
+        return distributeAISql(queryRequest, sseEmitter, uid);
     }
 
     /**
