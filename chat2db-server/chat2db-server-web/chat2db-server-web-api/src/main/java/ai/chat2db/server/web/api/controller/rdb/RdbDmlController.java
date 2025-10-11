@@ -62,16 +62,86 @@ public class RdbDmlController {
 
     /**
      * Data operation and maintenance such as addition, deletion, modification and query
+     * Only SELECT statements are allowed
      *
      * @param request
      * @return
      */
     @RequestMapping(value = "/execute", method = {RequestMethod.POST, RequestMethod.PUT})
     public ListResult<ExecuteResultVO> manage(@RequestBody DmlRequest request) {
+        // 验证SQL语句，只允许执行SELECT语句
+        if (!isSelectStatement(request.getSql())) {
+            return ListResult.error("ONLY_SELECT_ALLOWED", "Only SELECT statements are allowed to execute");
+        }
+        
         DlExecuteParam param = rdbWebConverter.request2param(request);
         ListResult<ExecuteResult> resultDTOListResult = dlTemplateService.execute(param);
         List<ExecuteResultVO> resultVOS = rdbWebConverter.dto2vo(resultDTOListResult.getData());
         return ListResult.of(resultVOS);
+    }
+    
+    /**
+     * 验证SQL语句是否为SELECT语句
+     * 支持多条SQL语句，每条都必须是SELECT
+     *
+     * @param sql SQL语句
+     * @return true if all statements are SELECT, false otherwise
+     */
+    private boolean isSelectStatement(String sql) {
+        if (StringUtils.isBlank(sql)) {
+            return false;
+        }
+        
+        // 移除注释和多余空格
+        String cleanSql = sql.replaceAll("--[^\n]*", "")  // 移除单行注释
+                             .replaceAll("/\\*[\\s\\S]*?\\*/", "")  // 移除多行注释
+                             .trim();
+        
+        // 分割多条SQL语句
+        String[] statements = cleanSql.split(";");
+        
+        for (String statement : statements) {
+            String trimmedStatement = statement.trim();
+            if (StringUtils.isBlank(trimmedStatement)) {
+                continue;
+            }
+            
+            // 转换为大写并检查是否以SELECT开头
+            String upperStatement = trimmedStatement.toUpperCase();
+            if (!upperStatement.startsWith("SELECT") && !upperStatement.startsWith("WITH")) {
+                // WITH子句通常用于CTE（公共表表达式），也是查询语句的一部分
+                return false;
+            }
+            
+            // 额外检查是否包含危险的关键字
+            if (containsDangerousKeywords(upperStatement)) {
+                return false;
+            }
+        }
+        
+        return true;
+    }
+    
+    /**
+     * 检查SQL是否包含危险关键字
+     *
+     * @param upperSql 大写的SQL语句
+     * @return true if contains dangerous keywords, false otherwise
+     */
+    private boolean containsDangerousKeywords(String upperSql) {
+        String[] dangerousKeywords = {
+            "INSERT", "UPDATE", "DELETE", "DROP", "CREATE", "ALTER", 
+            "TRUNCATE", "GRANT", "REVOKE", "EXEC", "EXECUTE"
+        };
+        
+        for (String keyword : dangerousKeywords) {
+            // 使用正则表达式确保是完整的关键字，而不是其他单词的一部分
+            if (upperSql.matches(".*\\b" + keyword + "\\b.*")) {
+                return true;
+            }
+        }
+        
+        return false;
     }
 
 
