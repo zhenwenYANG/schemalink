@@ -44,9 +44,9 @@ public class TablePageQueryParam extends PageQueryParam {
 
 
     /**
-     * if true, refresh the cache
+     * if true, refresh the cache (default: true to always get latest table list)
      */
-    private boolean refresh;
+    private boolean refresh = true;
 
 
     private String searchKey;
