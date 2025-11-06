@@ -1016,14 +1016,18 @@ public class ChatController {
         
         // 构建schema属性提示，对跨库表添加特殊说明
         String crossDbInstruction = hasCrossDatabaseTables ? 
-            "\n#\n### IMPORTANT: The tables come from different databases. You MUST use the full table names (database.table) in your SQL queries to ensure they can be executed successfully.\n#" : "";
+            "\n#\n### IMPORTANT: The tables come from different databases. You MUST use the full table names with backticks like `database`.`table` in your SQL queries to ensure they can be executed successfully.\n#" : "";
 
         // 强约束，避免模型编造表/列名，并指导中文含义映射到列注释
         String strictRules = "\n#\n### HARD CONSTRAINTS:\n"
             + "1) Only use the tables listed below. Do NOT invent or switch to any other table.\n"
             + "2) Only use columns that appear in the listed COLUMNS. Do NOT invent columns.\n"
             + "3) If the user mentions a Chinese term (e.g., 出料温度), select the column whose COMMENT contains the same meaning.\n"
-            + "4) If the table names are provided with database prefix, always use fully-qualified names (database.table).\n"
+            + "4) **CRITICAL**: Always wrap database names and table names with backticks (`) in your SQL.\n"
+            + "   - For same-database tables: use `table_name`\n"
+            + "   - For cross-database tables: use `database`.`table_name`\n"
+            + "   - For columns: use `column_name` or `table`.`column_name`\n"
+            + "   Example: SELECT `user_id`, `name` FROM `database1`.`user_table` WHERE `status` = 'active'\n"
             + "5) For '近一个月', use the last 30 days from now; for ClickHouse prefer: now() - INTERVAL 1 MONTH, toDate() for daily grouping.\n"
             + "6) Never use INFORMATION_SCHEMA.* in ClickHouse; count rows with SELECT count() FROM <table>.\n";
             

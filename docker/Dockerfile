@@ -12,7 +12,7 @@ RUN yarn install --frozen-lockfile && \
     UMI_ENV=prod yarn build:web:prod --app_port=10821
 
 # Stage 2: Final Runtime Image
-FROM openjdk:17-alpine
+FROM eclipse-temurin:17-alpine
 
 WORKDIR /app
 
